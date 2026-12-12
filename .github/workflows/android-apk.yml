@@ -31,7 +31,8 @@ jobs:
       - name: Android SDK 36.1 & Lisans Onayı
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
+          sdkmanager "platform-tools" "build-tools;36.0.0" || true
+          sdkmanager "platforms;android-36.1" || sdkmanager "platforms;android-36" || true
 
       - name: Gradle 9.3.1 & Önbellek Kurulumu
         uses: gradle/actions/setup-gradle@v4
@@ -83,21 +84,26 @@ jobs:
           retention-days: 30
 
       - name: GitHub Releases Üzerinde Yayınla
-        uses: softprops/action-github-release@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: "Kuş & Akvaryum Dünyası v${{ steps.meta.outputs.version_name }} (Build #${{ github.run_number }})"
-          body: |
-            GitHub Actions tarafından otomatik derlenen güncel Android APK sürümüdür.
-            - **Sürüm:** `v${{ steps.meta.outputs.version_name }}` (`versionCode: ${{ steps.meta.outputs.version_code }}`)
-            - **Oyun İçi Güncelleme:** Kurulu oyun, yeni sürüm yayınlandığında oyuncuya otomatik olarak **"Güncellensin mi?"** bildirimi gösterir ve APK'yı doğrudan oyun içinden indirir.
-            - **Manuel İndirme:** Aşağıdaki **KusAkvaDunyasi-latest.apk** dosyasına tıklayarak cihazınıza yükleyebilirsiniz.
-          files: |
-            KusAkvaDunyasi-latest.apk
-            version.json
-          make_latest: "true"
-          prerelease: false
-          generate_release_notes: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          TITLE="Kuş & Akvaryum Dünyası v${{ steps.meta.outputs.version_name }} (Build #${{ github.run_number }})"
+          printf '%s\n' \
+            'GitHub Actions tarafından otomatik derlenen güncel Android APK sürümüdür.' \
+            '- **Sürüm:** `v${{ steps.meta.outputs.version_name }}` (`versionCode: ${{ steps.meta.outputs.version_code }}`)' \
+            '- **Oyun İçi Güncelleme:** Kurulu oyun, yeni sürüm yayınlandığında oyuncuya otomatik olarak **"Güncellensin mi?"** bildirimi gösterir ve APK'\''yı doğrudan oyun içinden indirir.' \
+            '- **Manuel İndirme:** Aşağıdaki **KusAkvaDunyasi-latest.apk** dosyasına tıklayarak cihazınıza yükleyebilirsiniz.' \
+            > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" KusAkvaDunyasi-latest.apk version.json --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" \
+              KusAkvaDunyasi-latest.apk \
+              version.json \
+              --target "${{ github.sha }}" \
+              --title "$TITLE" \
+              --notes-file release-notes.md \
+              --latest
+          fi
