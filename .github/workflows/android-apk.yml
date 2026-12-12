@@ -25,14 +25,18 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Android SDK Kurulumu
-        uses: android-actions/setup-android@v3
-
       - name: Android SDK 36.1 & Lisans Onayı
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "build-tools;36.0.0" || true
-          sdkmanager "platforms;android-36.1" || sdkmanager "platforms;android-36" || true
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMGR" ]; then
+            SDKMGR="$(command -v sdkmanager)"
+          fi
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platform-tools" "build-tools;36.0.0" || true
+          "$SDKMGR" "platforms;android-36.1" || "$SDKMGR" "platforms;android-36" || true
 
       - name: Gradle 9.3.1 & Önbellek Kurulumu
         uses: gradle/actions/setup-gradle@v4
