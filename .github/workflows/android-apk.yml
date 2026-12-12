@@ -1,0 +1,103 @@
+name: Android APK Otomatik Derleme & Yayınlama
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build & Publish APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu İndir
+        uses: actions/checkout@v4
+
+      - name: JDK 21 Kurulumu
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK Kurulumu
+        uses: android-actions/setup-android@v3
+
+      - name: Android SDK 36.1 & Lisans Onayı
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
+
+      - name: Gradle 9.3.1 & Önbellek Kurulumu
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Debug Keystore Hazırla
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          chmod +x gradlew || true
+
+      - name: Birim Testleri ve Debug APK Derle
+        run: |
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+          else
+            gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Sürüm Bilgisi ve APK Dosyasını Hazırla
+        id: meta
+        run: |
+          V_CODE=$(grep -E "versionCode\s*=" app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          V_NAME=$(grep -E "versionName\s*=" app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          V_CODE=${V_CODE:-1}
+          V_NAME=${V_NAME:-1.0}
+          TAG="v${V_NAME}-b${{ github.run_number }}"
+          echo "version_code=$V_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$V_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "buildNumber": %s,\n  "tag": "%s",\n  "apkAsset": "KusAkvaDunyasi-latest.apk"\n}\n' \
+            "$V_CODE" "$V_NAME" "${{ github.run_number }}" "$TAG" > version.json
+          cp app/build/outputs/apk/debug/app-debug.apk KusAkvaDunyasi-latest.apk
+          ls -lh KusAkvaDunyasi-latest.apk version.json
+
+      - name: APK Build Artifact Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: KusAkvaDunyasi-latest-apk
+          path: KusAkvaDunyasi-latest.apk
+          retention-days: 30
+
+      - name: GitHub Releases Üzerinde Yayınla
+        uses: softprops/action-github-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "Kuş & Akvaryum Dünyası v${{ steps.meta.outputs.version_name }} (Build #${{ github.run_number }})"
+          body: |
+            GitHub Actions tarafından otomatik derlenen güncel Android APK sürümüdür.
+            - **Sürüm:** `v${{ steps.meta.outputs.version_name }}` (`versionCode: ${{ steps.meta.outputs.version_code }}`)
+            - **Oyun İçi Güncelleme:** Kurulu oyun, yeni sürüm yayınlandığında oyuncuya otomatik olarak **"Güncellensin mi?"** bildirimi gösterir ve APK'yı doğrudan oyun içinden indirir.
+            - **Manuel İndirme:** Aşağıdaki **KusAkvaDunyasi-latest.apk** dosyasına tıklayarak cihazınıza yükleyebilirsiniz.
+          files: |
+            KusAkvaDunyasi-latest.apk
+            version.json
+          make_latest: "true"
+          prerelease: false
+          generate_release_notes: true
