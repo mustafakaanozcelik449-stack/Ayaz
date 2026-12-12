@@ -44,13 +44,13 @@ class ExampleRobolectricTest {
         "assets": [
           {
             "name": "version.json",
-            "browser_download_url": "https://github.com/mustafakaanozcelik449-stack/Ku-Akvaryum-D-nyas-/releases/download/v1.2-b8/version.json",
+            "browser_download_url": "https://github.com/mustafakaanozcelik449-stack/Ayaz/releases/download/v1.2-b8/version.json",
             "size": 120,
             "updated_at": "2026-12-11T10:01:00Z"
           },
           {
             "name": "KusAkvaDunyasi-latest.apk",
-            "browser_download_url": "https://github.com/mustafakaanozcelik449-stack/Ku-Akvaryum-D-nyas-/releases/download/v1.2-b8/KusAkvaDunyasi-latest.apk",
+            "browser_download_url": "https://github.com/mustafakaanozcelik449-stack/Ayaz/releases/download/v1.2-b8/KusAkvaDunyasi-latest.apk",
             "size": 45000000,
             "updated_at": "2026-12-11T10:02:00Z"
           }

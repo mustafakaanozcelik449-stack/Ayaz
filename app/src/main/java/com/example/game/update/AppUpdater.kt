@@ -65,7 +65,7 @@ sealed class UpdateCheckResult {
 
 object AppUpdater {
     const val GITHUB_OWNER = "mustafakaanozcelik449-stack"
-    const val GITHUB_REPO = "Ku-Akvaryum-D-nyas-"
+    const val GITHUB_REPO = "Ayaz"
     private const val RELEASES_LATEST_API =
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
     private const val ALLOWED_DOWNLOAD_PREFIX =

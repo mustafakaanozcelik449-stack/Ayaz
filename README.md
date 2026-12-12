@@ -1,6 +1,6 @@
 # 🦜🐠 Kuş & Akvaryum Dünyası — 3D Pet Mağazası, Şehir & Havacılık Simülasyonu
 
-[![Android APK İndir](https://img.shields.io/badge/Android%20APK-%C4%B0ndir%20(Son%20S%C3%BCr%C3%BCm)-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mustafakaanozcelik449-stack/Ku-Akvaryum-D-nyas-/releases/latest/download/KusAkvaDunyasi-latest.apk)
+[![Android APK İndir](https://img.shields.io/badge/Android%20APK-%C4%B0ndir%20(Son%20S%C3%BCr%C3%BCm)-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mustafakaanozcelik449-stack/Ayaz/releases/latest/download/KusAkvaDunyasi-latest.apk)
 
 ---
 
@@ -8,11 +8,11 @@
 
 Her `main` / `master` push işleminde GitHub Actions otomatik olarak birim testlerini çalıştırır, APK dosyasını derler ve **Releases** bölümünde yayınlar. Ayrıca kurulu oyun, yeni sürüm çıktığında tarayıcıya yönlendirmeden doğrudan oyun içinden **"Güncellensin mi?"** penceresiyle indirip yükleme başlatır.
 
-### 👉 [**⬇️ Güncel APK İndir (`KusAkvaDunyasi-latest.apk`)**](https://github.com/mustafakaanozcelik449-stack/Ku-Akvaryum-D-nyas-/releases/latest/download/KusAkvaDunyasi-latest.apk)
+### 👉 [**⬇️ Güncel APK İndir (`KusAkvaDunyasi-latest.apk`)**](https://github.com/mustafakaanozcelik449-stack/Ayaz/releases/latest/download/KusAkvaDunyasi-latest.apk)
 
 Alternatif olarak tüm sürümleri ve Actions build çıktılarını görmek için:
-- [📦 Releases Sayfası](https://github.com/mustafakaanozcelik449-stack/Ku-Akvaryum-D-nyas-/releases/latest)
-- [⚙️ GitHub Actions Derlemeleri](https://github.com/mustafakaanozcelik449-stack/Ku-Akvaryum-D-nyas-/actions/workflows/android-apk.yml)
+- [📦 Releases Sayfası](https://github.com/mustafakaanozcelik449-stack/Ayaz/releases/latest)
+- [⚙️ GitHub Actions Derlemeleri](https://github.com/mustafakaanozcelik449-stack/Ayaz/actions/workflows/android-apk.yml)
 
 ---
 
