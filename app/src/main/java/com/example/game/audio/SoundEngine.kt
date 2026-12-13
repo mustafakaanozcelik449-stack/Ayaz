@@ -353,6 +353,26 @@ class SoundEngine(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
+    fun playZoneAmbientTick(zoneName: String, isNight: Boolean) {
+        if (!enabled) return
+        scope.launch {
+            when (zoneName) {
+                "OPEN_SEA", "PIER" -> {
+                    playToneBurst(durationMs = 360, startHz = 115f, endHz = 74f, volume = 0.040f, doublePulse = false)
+                }
+                "GARDEN", "VET_CLINIC" -> {
+                    val baseHz = if (isNight) 680f else 1320f
+                    playToneBurst(durationMs = 85, startHz = baseHz, endHz = baseHz * 1.18f, volume = 0.032f, doublePulse = true)
+                }
+                else -> {
+                    if (!isNight) {
+                        playToneBurst(durationMs = 110, startHz = 360f, endHz = 290f, volume = 0.025f, doublePulse = false)
+                    }
+                }
+            }
+        }
+    }
+
     fun shutdown() {
         runCatching {
             tts?.stop()

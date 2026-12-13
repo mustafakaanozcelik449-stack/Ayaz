@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "CoopUserProfile": {
+      "title": "CoopUserProfile",
+      "description": "Authenticated player online co-op profile storing custom display nickname and 3D avatar styling.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Player-chosen in-game nickname (3-24 characters)."
+        },
+        "shirtIndex": {
+          "type": "integer",
+          "description": "Selected avatar shirt color index (0-7)."
+        },
+        "wearingCap": {
+          "type": "boolean",
+          "description": "Whether the 3D avatar wears a cap."
+        },
+        "wearingGlasses": {
+          "type": "boolean",
+          "description": "Whether the 3D avatar wears glasses."
+        },
+        "lastRoomCode": {
+          "type": "string",
+          "description": "Last joined 6-character world code if any."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "nickname", "shirtIndex", "wearingCap", "wearingGlasses", "createdAt", "updatedAt"]
+    },
+    "CoopWorld": {
+      "title": "CoopWorld",
+      "description": "Shared online co-op world room identified by a 6-character World Code.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase UID of the room host."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Nickname of the room host."
+        },
+        "worldName": {
+          "type": "string",
+          "description": "Display title of the shared co-op world."
+        },
+        "cityId": {
+          "type": "string",
+          "description": "Active city identifier (e.g., MERKEZ, ISTANBUL, TOKYO)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 8) of UIDs currently joined in this world room."
+        },
+        "roomOpen": {
+          "type": "boolean",
+          "description": "Whether new players can join via the World Code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["hostUid", "hostName", "worldName", "cityId", "memberUids", "roomOpen", "createdAt", "updatedAt"]
+    },
+    "CoopPlayerPresence": {
+      "title": "CoopPlayerPresence",
+      "description": "Real-time 3D position, orientation, vehicle, avatar, and emote state of a connected player inside a world room.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the player document ID."
+        },
+        "nickname": {
+          "type": "string",
+          "description": "In-game display nickname."
+        },
+        "cityId": {
+          "type": "string",
+          "description": "Current city ID."
+        },
+        "zoneName": {
+          "type": "string",
+          "description": "Current WorldZone enum name."
+        },
+        "posX": {
+          "type": "number",
+          "description": "World X coordinate."
+        },
+        "posY": {
+          "type": "number",
+          "description": "World floor Y elevation."
+        },
+        "posZ": {
+          "type": "number",
+          "description": "World Z coordinate."
+        },
+        "yawDeg": {
+          "type": "number",
+          "description": "Facing yaw angle in degrees."
+        },
+        "walkSpeed": {
+          "type": "number",
+          "description": "Normalized movement speed for 3D limb animation."
+        },
+        "vehicleName": {
+          "type": "string",
+          "description": "Active VehicleType enum name."
+        },
+        "shirtIndex": {
+          "type": "integer",
+          "description": "Avatar shirt color index (0-7)."
+        },
+        "wearingCap": {
+          "type": "boolean",
+          "description": "Whether the player avatar wears a cap."
+        },
+        "wearingGlasses": {
+          "type": "boolean",
+          "description": "Whether the player avatar wears glasses."
+        },
+        "emoteText": {
+          "type": "string",
+          "description": "Optional short live emote or bubble text."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized room member UIDs (max 8) for lock-free subcollection list security rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest state sync (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "nickname", "cityId", "zoneName", "posX", "posY", "posZ", "yawDeg", "walkSpeed", "vehicleName", "shirtIndex", "wearingCap", "wearingGlasses", "memberUids", "createdAt", "updatedAt"]
+    },
+    "CoopMessage": {
+      "title": "CoopMessage",
+      "description": "Live chat message, emote broadcast, or gold gift event inside a co-op world room.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "Authenticated UID of message author."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display nickname of sender."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body (1-160 characters)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["CHAT", "EMOTE", "GIFT", "SYSTEM"],
+          "description": "Message category."
+        },
+        "targetUid": {
+          "type": "string",
+          "description": "Optional recipient UID for co-op gifts."
+        },
+        "giftGold": {
+          "type": "integer",
+          "description": "Amount of gifted coins (0-500)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized room member UIDs (max 8) for subcollection list security."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was sent (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["senderUid", "senderName", "text", "kind", "giftGold", "memberUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/CoopUserProfile" },
+      "description": "Private online co-op profile per user."
+    },
+    "/coop_worlds/{roomCode}": {
+      "schema": { "$ref": "#/entities/CoopWorld" },
+      "description": "Online co-op world room keyed by 6-character alphanumeric World Code."
+    },
+    "/coop_worlds/{roomCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/CoopPlayerPresence" },
+      "description": "Live 3D presence & avatar state for each player currently in the room."
+    },
+    "/coop_worlds/{roomCode}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/CoopMessage" },
+      "description": "Live room chat, emotes, and co-op gifts."
+    }
+  }
+}

@@ -48,7 +48,9 @@ data class HabitatEntity(
     val lightOn: Boolean = true,
     val plantsCsv: String = "anubias,java_fern",
     val fedTodayCount: Int = 0,
-    val lastFedDay: Int = 1
+    val lastFedDay: Int = 1,
+    val cityId: String = "MERKEZ",
+    val branchId: String = ""
 )
 
 @Entity(tableName = "creatures")
@@ -172,5 +174,17 @@ data class PlayerStateEntity(
     val currentCityId: String = "MERKEZ",
     val chainBranchesJson: String = "",
     val lastTurkeyDateKey: String = "",
+    val graphicsPreset: String = "BALANCED",
+    val targetFps: Int = 60,
+    val drawDistanceMul: Float = 1.0f,
+    val steerSensitivity: Float = 1.0f,
+    val tiltSteering: Boolean = false,
+    val weatherAutoCycle: Boolean = true,
+    val trophiesCsv: String = "",
+    val collectedRelicsCsv: String = "",
+    val discoveredCombosCsv: String = "",
+    val auctionLotsJson: String = "",
+    val contestWins: Int = 0,
+    val bestContestScore: Int = 0,
     val lastSavedMs: Long = System.currentTimeMillis()
 )

@@ -138,22 +138,24 @@ object SimulationTicker {
         dt: Float
     ): List<CreatureEntity> {
         if (creatures.isEmpty()) return creatures
-        val out = ArrayList<CreatureEntity>(creatures.size)
+        var out: ArrayList<CreatureEntity>? = null
         for (idx in creatures.indices) {
             val c = creatures[idx]
             val hab = habitatsById[c.habitatId]
             val covered = hab?.isCovered == true
+            var updated: CreatureEntity? = null
             if (c.kind == CreatureKind.BIRD) {
                 if (covered || (isNight && !c.isFreeFlying)) {
                     val targetX = 0.34f + (idx % 3) * 0.16f
-                    out.add(
-                        c.copy(
-                            posX = c.posX + (targetX - c.posX) * 0.05f,
-                            posY = c.posY + (0.44f - c.posY) * 0.05f,
-                            velX = if (abs(c.velX) < 0.005f) 0.005f else c.velX * 0.92f,
-                            velY = 0f
-                        )
-                    )
+                    val dx = targetX - c.posX
+                    val dy = 0.44f - c.posY
+                    val targetVelX = if (abs(c.velX) <= 0.0055f) 0.005f else c.velX * 0.92f
+                    val alreadySettled = abs(dx) < 0.0015f && abs(dy) < 0.0015f && abs(c.velX - targetVelX) < 0.0005f && c.velY == 0f
+                    if (!alreadySettled) {
+                        val nx = if (abs(dx) < 0.0015f) targetX else c.posX + dx * 0.05f
+                        val ny = if (abs(dy) < 0.0015f) 0.44f else c.posY + dy * 0.05f
+                        updated = c.copy(posX = nx, posY = ny, velX = targetVelX, velY = 0f)
+                    }
                 } else if (c.isFreeFlying) {
                     var vx = c.velX
                     var vy = c.velY
@@ -167,7 +169,7 @@ object SimulationTicker {
                     if (nx > 0.86f) { nx = 0.86f; vx = -abs(vx) }
                     if (ny < 0.24f) { ny = 0.24f; vy = abs(vy) }
                     if (ny > 0.82f) { ny = 0.82f; vy = -abs(vy) }
-                    out.add(c.copy(posX = nx, posY = ny, velX = vx, velY = vy))
+                    updated = c.copy(posX = nx, posY = ny, velX = vx, velY = vy)
                 } else {
                     var vx = c.velX
                     val vy = c.velY
@@ -180,7 +182,7 @@ object SimulationTicker {
                     if (nx > 0.82f) { nx = 0.82f; vx = -abs(vx) }
                     val perchY = 0.44f + ((idx % 2) - 0.5f) * 0.05f
                     val ny = c.posY + (perchY - c.posY) * 0.08f
-                    out.add(c.copy(posX = nx, posY = ny, velX = vx, velY = vy * 0.9f))
+                    updated = c.copy(posX = nx, posY = ny, velX = vx, velY = vy * 0.9f)
                 }
             } else {
                 val sp = SpeciesCatalog.fishById(c.speciesId)
@@ -202,10 +204,22 @@ object SimulationTicker {
                 if (Random.nextFloat() < 0.008f) {
                     vy = (Random.nextFloat() - 0.5f) * 0.14f
                 }
-                out.add(c.copy(posX = nx, posY = ny, velX = vx, velY = vy))
+                updated = c.copy(posX = nx, posY = ny, velX = vx, velY = vy)
+            }
+
+            if (updated != null) {
+                if (out == null) {
+                    out = ArrayList<CreatureEntity>(creatures.size)
+                    for (prevIdx in 0 until idx) {
+                        out.add(creatures[prevIdx])
+                    }
+                }
+                out.add(updated)
+            } else if (out != null) {
+                out.add(c)
             }
         }
-        return out
+        return out ?: creatures
     }
 
     private fun hypotVelocity(vx: Float, vy: Float): Float = kotlin.math.hypot(vx, vy)

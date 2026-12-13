@@ -562,9 +562,21 @@ class ExampleUnitTest {
           "Branch ${branch.id} at (${branch.worldX}, ${branch.worldZ}) must not overlap a static city building",
           WorldViewModel.hasCityBlockCollision(branch.worldX, branch.worldZ)
         )
-        assertTrue(
-          "Branch ${branch.id} body must have solid collision in ${branch.cityId}",
+        assertFalse(
+          "Branch ${branch.id} open doorway at (${branch.worldX}, ${branch.worldZ}) must allow walking in",
           WorldViewModel.isLandmarkOrBranchBlocked(branch.worldX, branch.worldZ, branch.cityId)
+        )
+        assertFalse(
+          "Branch ${branch.id} interior walkway must be walkable",
+          WorldViewModel.isLandmarkOrBranchBlocked(branch.worldX, branch.worldZ - 1.5f, branch.cityId)
+        )
+        assertTrue(
+          "Branch ${branch.id} left wall must block",
+          WorldViewModel.isLandmarkOrBranchBlocked(branch.worldX - 2.8f, branch.worldZ - 2.0f, branch.cityId)
+        )
+        assertTrue(
+          "Branch ${branch.id} interior counter must block",
+          WorldViewModel.isLandmarkOrBranchBlocked(branch.worldX, branch.worldZ - 3.15f, branch.cityId)
         )
       }
     }
@@ -576,5 +588,180 @@ class ExampleUnitTest {
     assertTrue("Bank Vault building must block", WorldViewModel.isLandmarkOrBranchBlocked(-32.0f, -1.5f, "MERKEZ"))
     assertTrue("Skyscraper roof height should be tall enough to block low aircraft", WorldViewModel.maxCityBlockRoofHeightAt(128.0f, -62.0f) > 20f)
     assertFalse("Open storefront sidewalk in front of plaza branches should be clear", WorldViewModel.isLandmarkOrBranchBlocked(126.0f, 3.0f, "TOKYO"))
+  }
+
+  @Test
+  fun megaCatalog_hasOver4000CreativeEntriesAndCompleteCityRelics() {
+    val mega = com.example.game.model.MegaContentCatalog
+    val species = com.example.game.model.SpeciesCatalog
+    val cities = com.example.game.model.CityAndChainCatalog.playableCities
+
+    assertTrue(
+      "Total creative catalog entries should exceed 4000 (actual=${mega.totalCreativeCatalogEntries()})",
+      mega.totalCreativeCatalogEntries() >= 4000
+    )
+    assertEquals(180, mega.worldRelics.size)
+    assertEquals(180, mega.worldRelics.map { it.id }.toSet().size)
+    assertEquals(60, mega.contestDivisions.size)
+    assertEquals(60, mega.contestDivisions.map { it.trophyId }.toSet().size)
+    assertEquals(120, mega.parrotMasterPhrases.size)
+    assertEquals(12, mega.rivalTycoons.size)
+
+    assertTrue(species.birdSpecies.size >= 34)
+    assertTrue(species.birdMorphs.size >= 58)
+    assertTrue(species.fishSpecies.size >= 42)
+    assertTrue(species.fishVariants.size >= 44)
+    assertTrue(species.aquaticPlants.size >= 18)
+    assertTrue(species.sandboxItems.size >= 56)
+    assertEquals("toucan", species.birdById("toucan").id)
+    assertEquals("dwarf_seahorse", species.fishById("dwarf_seahorse").id)
+    assertEquals("dwarf_puffer", species.fishById("dwarf_puffer").id)
+    assertEquals("monte_carlo", species.plantById("monte_carlo")?.id)
+    assertEquals("decor_windmill", species.sandboxById("decor_windmill")?.id)
+
+    for (city in cities) {
+      val relicsHere = mega.worldRelics.filter { it.cityId == city.id }
+      assertEquals("City ${city.id} should have 30 relics", 30, relicsHere.size)
+      val rivalsHere = mega.rivalTycoons.filter { it.cityId == city.id }
+      assertEquals("City ${city.id} should have 2 master rivals", 2, rivalsHere.size)
+    }
+
+    val lots = mega.generateDailyAuctionLots(day = 3)
+    assertEquals(6, lots.size)
+    assertTrue(lots.all { it.currentBid > 0 && it.buyoutPrice > it.currentBid })
+  }
+
+  @Test
+  fun worldExpansionEngine_evaluatesContestsLeaderboardAndWeather() {
+    val mega = com.example.game.model.MegaContentCatalog
+    val talkDivision = mega.contestDivisions.first { it.id.endsWith("_talk") }
+    val champParrot = com.example.game.data.CreatureEntity(
+      id = 99L,
+      habitatId = 1L,
+      kind = com.example.game.model.CreatureKind.BIRD,
+      speciesId = "hyacinth_macaw",
+      morphOrVariantId = "obsidian_flare",
+      carrierGeneId = "obsidian_flare",
+      name = "Kral",
+      sex = com.example.game.model.Sex.MALE,
+      bond = 98f,
+      careScore = 98f,
+      health = 100f,
+      learnedWordsCsv = "Merhaba,Cici kuş,Şampiyon,Günaydın"
+    )
+    val res = com.example.game.engine.WorldExpansionEngine.evaluateContest(talkDivision, champParrot, shopRating = 5.0f)
+    assertEquals(1, res.placement)
+    assertEquals(talkDivision.trophyId, res.trophyUnlocked)
+    assertEquals(talkDivision.firstPrizeGold, res.rewardGold)
+
+    val perfDefaults = com.example.game.model.PerfControlSettings()
+    assertEquals(com.example.game.model.GraphicsPreset.BALANCED, perfDefaults.graphicsPreset)
+    assertEquals(60, perfDefaults.targetFps)
+    assertTrue(com.example.game.model.DynamicWeatherType.STORM.waveAmpMul > com.example.game.model.DynamicWeatherType.SUNNY.waveAmpMul)
+    assertTrue(com.example.game.model.DynamicWeatherType.SNOW.roadGripMul < com.example.game.model.DynamicWeatherType.SUNNY.roadGripMul)
+
+    val board = com.example.game.engine.WorldExpansionEngine.buildLeagueLeaderboard(
+      player = com.example.game.data.PlayerStateEntity(gold = 2500, bankSavings = 500),
+      habitats = emptyList(),
+      creatures = listOf(champParrot),
+      branches = emptyList(),
+      trophiesCount = 2,
+      relicsCount = 5,
+      shopRating = 4.8f
+    )
+    assertEquals(13, board.size)
+    assertTrue(board.any { it.isPlayer })
+    assertTrue(board.zipWithNext().all { (a, b) -> a.netWorthGold >= b.netWorthGold })
+  }
+
+  @Test
+  fun simulationTicker_settledBirdsZeroAllocFastPath() {
+    val coveredCage = com.example.game.data.HabitatEntity(
+      id = 1L,
+      zone = com.example.game.model.WorldZone.SHOP,
+      type = com.example.game.model.HabitatType.CAGE_STARTER,
+      title = "Kafes",
+      gridX = 0,
+      gridY = -2,
+      isCovered = true
+    )
+    val settledBird = com.example.game.data.CreatureEntity(
+      id = 10L,
+      habitatId = 1L,
+      kind = com.example.game.model.CreatureKind.BIRD,
+      speciesId = "budgie",
+      morphOrVariantId = "wild_green",
+      carrierGeneId = "wild_green",
+      name = "Maviş",
+      sex = com.example.game.model.Sex.MALE,
+      posX = 0.34f,
+      posY = 0.44f,
+      velX = 0.005f,
+      velY = 0f
+    )
+    val inputList = listOf(settledBird)
+    val result = com.example.game.engine.SimulationTicker.stepMotion60Hz(
+      creatures = inputList,
+      habitatsById = mapOf(1L to coveredCage),
+      isNight = false,
+      dt = 0.016f
+    )
+    assertTrue("Settled covered birds should reuse the input list without allocations", result === inputList)
+  }
+
+  @Test
+  fun worldViewModel_thiefDoorwayRoutingAvoidsWalls() {
+    val enterWaypoint = WorldViewModel.computeThiefNextWaypoint(
+      phase = com.example.game.model.ThiefPhase.SNEAKING,
+      curX = 1.0f,
+      curZ = 4.5f,
+      targetX = 2.0f,
+      targetZ = -4.0f,
+      escapeX = -28f,
+      escapeZ = 8.2f
+    )
+    assertEquals(6.5f, enterWaypoint.first, 0.01f)
+    assertTrue(enterWaypoint.second < 2.0f)
+
+    val exitWaypoint = WorldViewModel.computeThiefNextWaypoint(
+      phase = com.example.game.model.ThiefPhase.FLEEING,
+      curX = -1.5f,
+      curZ = -3.0f,
+      targetX = 2.0f,
+      targetZ = -4.0f,
+      escapeX = -28f,
+      escapeZ = 8.2f
+    )
+    assertEquals(6.5f, exitWaypoint.first, 0.01f)
+    assertTrue(exitWaypoint.second > 2.0f)
+  }
+
+  @Test
+  fun phase3_branchThemeTrafficLightsAndCoralDive_validatesCleanly() {
+    val catalog = com.example.game.model.CityAndChainCatalog
+    val styled = com.example.game.model.ChainBranchState(
+      id = "branch_park_kiosk",
+      level = 3,
+      workers = mapOf(com.example.game.model.BranchWorkerRole.MANAGER to 1),
+      totalEarnedGold = 420,
+      interiorTheme = "Deniz Mercanı"
+    )
+    val decoded = catalog.decodeBranches(catalog.encodeBranches(listOf(styled)))
+    assertEquals(1, decoded.size)
+    assertEquals("Deniz Mercanı", decoded.first().interiorTheme)
+
+    // Backward compatibility with legacy 4-part encoded rows
+    val legacyDecoded = catalog.decodeBranches("branch_park_kiosk|2|150|CASHIER:1")
+    assertEquals(1, legacyDecoded.size)
+    assertEquals("Klasik", legacyDecoded.first().interiorTheme)
+
+    // Traffic light phases cycle deterministically GREEN -> YELLOW -> RED
+    val engine = com.example.game.engine.WorldExpansionEngine
+    assertEquals(com.example.game.engine.WorldExpansionEngine.TrafficSignalColor.GREEN, engine.trafficLightSignal(2.0f, 0f))
+    assertEquals(com.example.game.engine.WorldExpansionEngine.TrafficSignalColor.YELLOW, engine.trafficLightSignal(8.5f, 0f))
+    assertEquals(com.example.game.engine.WorldExpansionEngine.TrafficSignalColor.RED, engine.trafficLightSignal(12.0f, 0f))
+    assertEquals(3, engine.boulevardTrafficLights.size)
+    assertEquals(2, engine.coralDiveSpots.size)
+    assertTrue(engine.coralDiveSpots.all { it.second > 35f })
   }
 }

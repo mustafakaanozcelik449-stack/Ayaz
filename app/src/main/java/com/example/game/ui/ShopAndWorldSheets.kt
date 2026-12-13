@@ -901,6 +901,20 @@ fun ShopManagementSheet(
                         }
 
                         if (ownedState != null) {
+                            Text("Şube İç Dekorasyonu:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CityAndChainCatalog.branchInteriorThemes.forEach { themeName ->
+                                    FilterChip(
+                                        selected = ownedState.interiorTheme == themeName,
+                                        onClick = { vm.setBranchTheme(def.id, themeName) },
+                                        label = { Text(themeName) },
+                                        modifier = Modifier.testTag("branch_theme_${def.id}_$themeName")
+                                    )
+                                }
+                            }
                             Text("Şube İşçileri (Maks. 6 / rol):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),

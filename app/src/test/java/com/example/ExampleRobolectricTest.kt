@@ -65,4 +65,36 @@ class ExampleRobolectricTest {
     org.junit.Assert.assertTrue(parsed.apkDownloadUrl.endsWith("KusAkvaDunyasi-latest.apk"))
     org.junit.Assert.assertNotNull(parsed.versionJsonUrl)
   }
+
+  @Test
+  fun `megaCatalog auction json round-trip and Room v8 persistence work locally`() = kotlinx.coroutines.runBlocking {
+    val mega = com.example.game.model.MegaContentCatalog
+    val lots = mega.generateDailyAuctionLots(day = 4)
+    val encoded = mega.encodeAuctionLots(lots)
+    val decoded = mega.decodeAuctionLots(encoded)
+    assertEquals(lots.size, decoded.size)
+    assertEquals(lots.first().id, decoded.first().id)
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    context.deleteDatabase("kus_akva_world.db")
+    val repo = com.example.game.data.WorldRepository(context)
+    val loaded = repo.loadOrSeedWorld()
+    val updated = loaded.player.copy(
+      graphicsPreset = "ECO",
+      targetFps = 45,
+      tiltSteering = true,
+      weather = "STORM",
+      collectedRelicsCsv = "relic_merkez_0,relic_merkez_1",
+      trophiesCsv = "trophy_0_song",
+      auctionLotsJson = encoded
+    )
+    repo.playerStateDao.save(updated)
+    val reloaded = repo.playerStateDao.getNow()
+    assertEquals("ECO", reloaded?.graphicsPreset)
+    assertEquals(45, reloaded?.targetFps)
+    assertEquals(true, reloaded?.tiltSteering)
+    assertEquals("STORM", reloaded?.weather)
+    assertEquals("relic_merkez_0,relic_merkez_1", reloaded?.collectedRelicsCsv)
+    assertEquals("trophy_0_song", reloaded?.trophiesCsv)
+  }
 }

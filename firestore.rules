@@ -1,0 +1,222 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isRoomMember(roomCode) {
+      return isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        exists(/databases/$(database)/documents/coop_worlds/$(roomCode)) &&
+        request.auth.uid in get(/databases/$(database)/documents/coop_worlds/$(roomCode)).data.memberUids;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.nickname is string && data.nickname.size() >= 3 && data.nickname.size() <= 24 &&
+        data.shirtIndex is int && data.shirtIndex >= 0 && data.shirtIndex <= 7 &&
+        data.wearingCap is bool &&
+        data.wearingGlasses is bool &&
+        (!('lastRoomCode' in data) || (data.lastRoomCode is string && data.lastRoomCode.size() <= 6));
+    }
+
+    function isValidCoopWorld(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24 &&
+        data.worldName is string && data.worldName.size() >= 2 && data.worldName.size() <= 40 &&
+        data.cityId is string && data.cityId.size() >= 2 && data.cityId.size() <= 24 &&
+        data.roomOpen is bool &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+        data.memberUids[0] is string;
+    }
+
+    function isValidPlayerPresence(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+        data.cityId is string && data.cityId.size() >= 2 && data.cityId.size() <= 24 &&
+        data.zoneName is string && data.zoneName.size() >= 2 && data.zoneName.size() <= 32 &&
+        data.posX is number && data.posX >= -2000 && data.posX <= 2000 &&
+        data.posY is number && data.posY >= -50 && data.posY <= 500 &&
+        data.posZ is number && data.posZ >= -2000 && data.posZ <= 2000 &&
+        data.yawDeg is number && data.yawDeg >= -720 && data.yawDeg <= 720 &&
+        data.walkSpeed is number && data.walkSpeed >= 0 && data.walkSpeed <= 10 &&
+        data.vehicleName is string && data.vehicleName.size() >= 2 && data.vehicleName.size() <= 40 &&
+        data.shirtIndex is int && data.shirtIndex >= 0 && data.shirtIndex <= 7 &&
+        data.wearingCap is bool &&
+        data.wearingGlasses is bool &&
+        (!('emoteText' in data) || (data.emoteText is string && data.emoteText.size() <= 40)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+        data.memberUids[0] is string;
+    }
+
+    function isValidCoopMessage(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 24 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 160 &&
+        data.kind in ['CHAT', 'EMOTE', 'GIFT', 'SYSTEM'] &&
+        (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128)) &&
+        data.giftGold is int && data.giftGold >= 0 && data.giftGold <= 500 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+        data.memberUids[0] is string;
+    }
+
+    // 1. User's private online co-op profile
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'nickname', 'shirtIndex', 'wearingCap', 'wearingGlasses', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'nickname', 'shirtIndex', 'wearingCap', 'wearingGlasses', 'lastRoomCode', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidUserProfile(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'shirtIndex', 'wearingCap', 'wearingGlasses', 'lastRoomCode', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Online co-op world rooms (keyed by 6-char World Code)
+    match /coop_worlds/{roomCode} {
+      // Allow single-doc lookup by exact 6-char roomCode (including non-existent check when resource == null)
+      // to validate or join a World Code, while disallowing unjoined list enumeration.
+      allow get: if isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        (resource == null || existing().roomOpen == true || request.auth.uid in existing().memberUids);
+
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().keys().hasAll(['hostUid', 'hostName', 'worldName', 'cityId', 'memberUids', 'roomOpen', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['hostUid', 'hostName', 'worldName', 'cityId', 'memberUids', 'roomOpen', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidCoopWorld(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        isValidCoopWorld(incoming()) &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+          // Action 1: Host updates world state/openness/membership (must keep hostUid in memberUids)
+          (existing().hostUid == request.auth.uid &&
+            incoming().hostUid in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['worldName', 'cityId', 'roomOpen', 'memberUids', 'updatedAt'])) ||
+          // Action 2: New player joins an open room by World Code (max 8 players)
+          (existing().roomOpen == true &&
+            !(request.auth.uid in existing().memberUids) &&
+            existing().memberUids.size() < 8 &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+          // Action 3: Existing non-host player leaves the room
+          ((request.auth.uid in existing().memberUids) &&
+            request.auth.uid != existing().hostUid &&
+            !(request.auth.uid in incoming().memberUids) &&
+            existing().memberUids.hasAll(incoming().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomCode) && existing().hostUid == request.auth.uid;
+
+      // 2a. Real-time 3D player presence inside the room
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(playerId) &&
+          (request.auth.uid == playerId || request.auth.uid in existing().memberUids);
+
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(playerId) &&
+          request.auth.uid == playerId &&
+          incoming().userId == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'nickname', 'cityId', 'zoneName', 'posX', 'posY', 'posZ', 'yawDeg', 'walkSpeed', 'vehicleName', 'shirtIndex', 'wearingCap', 'wearingGlasses', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'nickname', 'cityId', 'zoneName', 'posX', 'posY', 'posZ', 'yawDeg', 'walkSpeed', 'vehicleName', 'shirtIndex', 'wearingCap', 'wearingGlasses', 'emoteText', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+          isValidPlayerPresence(incoming()) &&
+          isRoomMember(roomCode);
+
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(playerId) &&
+          request.auth.uid == playerId &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+          isValidPlayerPresence(incoming()) &&
+          isRoomMember(roomCode) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'cityId', 'zoneName', 'posX', 'posY', 'posZ', 'yawDeg', 'walkSpeed', 'vehicleName', 'shirtIndex', 'wearingCap', 'wearingGlasses', 'emoteText', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(playerId) &&
+          (request.auth.uid == playerId || get(/databases/$(database)/documents/coop_worlds/$(roomCode)).data.hostUid == request.auth.uid);
+      }
+
+      // 2b. Live room chat, emotes & gold gifts
+      match /messages/{msgId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(msgId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(msgId) &&
+          incoming().senderUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['senderUid', 'senderName', 'text', 'kind', 'giftGold', 'memberUids', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderName', 'text', 'kind', 'targetUid', 'giftGold', 'memberUids', 'createdAt']) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          isValidCoopMessage(incoming()) &&
+          isRoomMember(roomCode);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(msgId) &&
+          (existing().senderUid == request.auth.uid || get(/databases/$(database)/documents/coop_worlds/$(roomCode)).data.hostUid == request.auth.uid);
+      }
+    }
+  }
+}

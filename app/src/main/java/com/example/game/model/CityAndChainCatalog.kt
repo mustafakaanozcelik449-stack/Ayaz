@@ -232,6 +232,8 @@ object CityAndChainCatalog {
         )
     )
 
+    val branchInteriorThemes: List<String> = listOf("Klasik", "Deniz Mercanı", "Altın Saray", "Botanik")
+
     fun cityById(id: String): PlayableCityDef =
         playableCities.firstOrNull { it.id == id } ?: playableCities.first()
 
@@ -255,7 +257,8 @@ object CityAndChainCatalog {
             val wCsv = st.workers.entries
                 .filter { it.value > 0 }
                 .joinToString(",") { "${it.key.name}:${it.value}" }
-            "${st.id}|${st.level}|${st.totalEarnedGold}|$wCsv"
+            val safeTheme = st.interiorTheme.replace("|", "").replace(";", "").ifBlank { "Klasik" }
+            "${st.id}|${st.level}|${st.totalEarnedGold}|$wCsv|$safeTheme"
         }
     }
 
@@ -279,7 +282,8 @@ object CityAndChainCatalog {
                     }
                 }
             }
-            ChainBranchState(id = id, level = lv, workers = workers, totalEarnedGold = earned)
+            val theme = parts.getOrNull(4)?.trim()?.ifBlank { null } ?: "Klasik"
+            ChainBranchState(id = id, level = lv, workers = workers, totalEarnedGold = earned, interiorTheme = theme)
         }
     }
 }

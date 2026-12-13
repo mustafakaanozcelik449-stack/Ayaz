@@ -48,6 +48,7 @@ import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
 import com.example.game.model.CreatureKind
 import com.example.game.model.GeneticsEngine
+import com.example.game.model.MegaContentCatalog
 import com.example.game.model.Sex
 import com.example.game.model.SpeciesCatalog
 import com.example.ui.theme.HoneyAmber
@@ -310,9 +311,12 @@ fun ParrotStudioSheet(
                     }
                 }
 
-                Text("Öğretilecek Kelime Seç (Tek Tıkla Öğrenmez, Eğitim Başlatır)", style = MaterialTheme.typography.labelLarge)
+                val allPhrases = remember(bird.name) {
+                    (listOf(bird.name) + MegaContentCatalog.parrotMasterPhrases).distinct()
+                }
+                Text("Öğretilecek Kelime Seç (${allPhrases.size} Hazır Söz • Eğitim Başlatır)", style = MaterialTheme.typography.labelLarge)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Merhaba!", "Cici kuş!", bird.name, "Günaydın!", "Fiyuu aşkım!", "Hoş geldiniz!").forEach { phrase ->
+                    allPhrases.forEach { phrase ->
                         OutlinedButton(onClick = { vm.beginParrotWordTraining(bird.id, phrase) }) {
                             Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(4.dp))

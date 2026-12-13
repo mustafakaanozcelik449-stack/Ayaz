@@ -4,35 +4,45 @@ import androidx.compose.ui.graphics.Color
 
 object SpeciesCatalog {
 
-    // 24 Bird Species
+    // 34 Bird Species
     val birdSpecies: List<BirdSpecies> = listOf(
         BirdSpecies("budgie", "Muhabbet Kuşu", 95, 1, true, 18f, 28f, 0.85f, false, 1.0f, 1850f, "Neşeli, sosyal ve kısa kelimeleri öğrenebilen klasik kafes kuşu."),
         BirdSpecies("canary", "Kanarya", 140, 1, false, 16f, 26f, 0.82f, false, 0.75f, 2400f, "Berrak ötüşlü; tüy döküm döneminde sessizleşip dinlenir."),
         BirdSpecies("zebra_finch", "Zebra İspinozu", 110, 2, false, 18f, 28f, 0.68f, false, 0.65f, 2800f, "Hızlı hareket eden, sürüyle mutlu yaşayan minik ispinoz."),
         BirdSpecies("diamond_dove", "Elmas Kumru", 195, 2, false, 17f, 28f, 0.84f, false, 0.92f, 1050f, "Kanatlarında beyaz elmas benekleri olan zarif minyatür kumru."),
+        BirdSpecies("java_sparrow", "Java İspinozu", 175, 2, false, 18f, 28f, 0.78f, false, 0.70f, 2450f, "İnci grisi tüyleri ve pembe gagasıyla sakin, zarif pirinç kuşu."),
+        BirdSpecies("bourke_parakeet", "Bourke Muhabbeti", 290, 3, false, 17f, 27f, 0.88f, false, 1.05f, 1920f, "Gül kurusu göğsüyle akşamüstü yumuşak sesle öten Avustralya kuşu."),
         BirdSpecies("gouldian", "Gould İspinozu", 280, 4, false, 21f, 29f, 0.74f, false, 0.82f, 2600f, "Gökkuşağı renkli tüyleriyle koleksiyoncuların gözdesi."),
         BirdSpecies("lovebird", "Cennet Papağanı", 240, 3, false, 19f, 28f, 0.92f, false, 0.62f, 2100f, "Eşine son derece bağlı, renkli ve oyuncu mini papağan."),
         BirdSpecies("cockatiel", "Sultan Papağanı", 320, 2, true, 19f, 28f, 1.05f, true, 1.25f, 1650f, "İbiğiyle duygularını belli eden, ıslık ve kelime öğrenen dost."),
         BirdSpecies("canary_gloster", "Gloster Tepeli Kanarya", 260, 3, false, 16f, 26f, 0.84f, true, 0.72f, 2500f, "Klasik şapkalı ibiği ve melodik ötüşüyle sergilerin yıldızı."),
         BirdSpecies("dove", "Kumru", 130, 3, false, 15f, 27f, 1.12f, false, 0.95f, 950f, "Sakin, barışçıl ve yumuşak sesli evcil güvercin türü."),
         BirdSpecies("quail", "Çin Bıldırcını", 120, 4, false, 17f, 28f, 0.80f, false, 0.35f, 1200f, "Kafes veya voliyer tabanında yürüyen sevimli yer kuşu."),
+        BirdSpecies("kakariki", "Zıplayan Kakariki", 360, 3, false, 15f, 25f, 0.96f, true, 1.12f, 2150f, "Kafeste neşeyle zıplayan, meyve seven enerjik Yeni Zelanda papağanı."),
+        BirdSpecies("peach_conure", "Şeftali Alınlı Konur", 430, 4, true, 19f, 28f, 0.98f, false, 1.16f, 1880f, "Zümrüt sırtı ve şeftali alın bandıyla konuşkan orta boy konur."),
         BirdSpecies("sun_conure", "Güneş Konuru", 480, 3, true, 20f, 29f, 1.02f, false, 1.20f, 1950f, "Alev sarısı ve turuncu tüyleriyle enerji dolu tropikal konur."),
         BirdSpecies("monk_parakeet", "Keşiş Papağanı (Quaker)", 540, 4, true, 18f, 27f, 1.00f, false, 1.12f, 1780f, "Yuva örmeyi seven, çok net kelime taklidi yapan zeki papağan."),
         BirdSpecies("rosella", "Kırmızı Rosella", 460, 4, false, 16f, 27f, 1.06f, false, 1.30f, 2150f, "Kızıl başı ve pullu kanat desenleriyle Avustralya harikası."),
+        BirdSpecies("bee_eater", "Arı Kuşu", 510, 5, false, 19f, 29f, 0.90f, false, 1.14f, 2320f, "Turkuaz göğsü ve altın yakasıyla göz kamaştıran voliyer mücevheri."),
+        BirdSpecies("european_roller", "Gökkuzgun", 580, 6, false, 17f, 28f, 1.08f, false, 1.04f, 1750f, "Safir kanatları ve tarçın sırtıyla gökyüzünde parlayan nadir kuş."),
         BirdSpecies("lorikeet", "Gökkuşağı Lori", 620, 5, true, 20f, 28f, 1.04f, false, 1.10f, 2050f, "Nektar seven, baş aşağı asılıp oyun oynayan gökkuşağı papağanı."),
         BirdSpecies("goldfinch", "Saka Kuşu", 290, 5, false, 15f, 25f, 0.76f, false, 0.70f, 2550f, "Kırmızı yüz maskesi ve melodik şakımasıyla ünlü ötücü kuş."),
         BirdSpecies("nightingale", "Bülbül", 420, 6, false, 16f, 26f, 0.80f, false, 0.80f, 2950f, "Akşam ve sabah saatlerinde büyüleyici nağmeler söyler."),
+        BirdSpecies("indian_ringneck", "İskender Papağanı", 680, 6, true, 18f, 28f, 1.14f, false, 1.48f, 1720f, "Boyun halkalı, net cümleler kurabilen asil ve uzun kuyruklu papağan."),
+        BirdSpecies("caique", "Siyah Başlı Caique", 840, 7, true, 19f, 28f, 1.05f, false, 0.78f, 1900f, "Zıpzıp dansları ve neşeli taklalarıyla voliyerin palyaço yıldızı."),
         BirdSpecies("senegal_parrot", "Senegal Papağanı", 790, 6, true, 19f, 27f, 1.08f, false, 0.72f, 1520f, "Sakin mizaçlı, apartmana uyumlu sarı karınlı Afrika papağanı."),
+        BirdSpecies("kookaburra", "Gülen Kookaburra", 980, 8, false, 16f, 27f, 1.28f, true, 0.92f, 1340f, "Neşeli gülüşünü andıran ötüşüyle herkesin dikkatini çeken yalıçapkını."),
         BirdSpecies("african_grey", "Jako Papağanı", 1150, 7, true, 20f, 27f, 1.32f, false, 0.78f, 1100f, "Üstün zekalı, insan sesini birebir taklit edebilen konuşkan üstat."),
         BirdSpecies("blue_finch", "Mavi İspinoz", 340, 8, false, 19f, 28f, 0.72f, false, 0.72f, 2700f, "Safir mavisi tüyleriyle nadir voliyer incisi."),
         BirdSpecies("cockatoo", "Kakadu", 1350, 9, true, 20f, 28f, 1.40f, true, 0.85f, 1250f, "Gösterişli beyaz tacıyla dans etmeyi ve sevilmeyi seven papağan."),
+        BirdSpecies("toucan", "Tukan (Toco)", 1520, 10, false, 21f, 29f, 1.36f, false, 0.96f, 1180f, "Dev turuncu gagasıyla tropikal bahçe voliyerlerinin simge yıldızı."),
         BirdSpecies("eclectus", "Eklectus Papağanı", 1600, 10, true, 20f, 28f, 1.30f, false, 0.82f, 1300f, "Erkeği zümrüt yeşili, dişisi yakut kırmızısı nadir papağan."),
         BirdSpecies("umbrella_cockatoo", "Şemsiye Kakadu", 1750, 11, true, 20f, 28f, 1.46f, true, 0.88f, 1180f, "Dev yelpaze tacı açıldığında şemsiyeyi andıran sevgi dolu dev."),
         BirdSpecies("scarlet_macaw", "Kırmızı Ara", 2200, 12, true, 21f, 29f, 1.55f, false, 1.65f, 980f, "Dev kuyruklu, görkemli ve konuşabilen tropikal papağan."),
         BirdSpecies("hyacinth_macaw", "Sümbül Ara", 2850, 15, true, 21f, 29f, 1.68f, false, 1.78f, 920f, "Dünyanın en iri ve en nadir kobalt mavisi ara papağanı.")
     )
 
-    // 44 Genetic Bird Color Morphs
+    // 58 Genetic Bird Color Morphs
     val birdMorphs: List<BirdMorph> = listOf(
         BirdMorph("classic_green", "Klasik Yeşil", Color(0xFF56B847), Color(0xFF2D6E2E), Color(0xFF9BE066), Color(0xFF3E68D8), Color(0xFFFFD54F), DominanceType.DOMINANT, 1.0f, false),
         BirdMorph("sky_blue", "Gök Mavisi", Color(0xFF42A5F5), Color(0xFF1E65A7), Color(0xFFBCE4FF), Color(0xFF1D4ED8), Color(0xFFFFFFFF), DominanceType.RECESSIVE, 1.25f, false),
@@ -77,10 +87,24 @@ object SpeciesCatalog {
         BirdMorph("harlequin", "Alacalı Harlequin", Color(0xFFFB923C), Color(0xFF0284C7), Color(0xFFFEF08A), Color(0xFF1E293B), Color(0xFFF43F5E), DominanceType.RECESSIVE, 2.4f, true),
         BirdMorph("royal_indigo", "Kraliyet İndigo", Color(0xFF3730A3), Color(0xFF1E1B4B), Color(0xFF818CF8), Color(0xFFFBBF24), Color(0xFF38BDF8), DominanceType.CO_DOMINANT, 2.35f, true),
         BirdMorph("apricot_creme", "Kayısı Krem", Color(0xFFFDBA74), Color(0xFFFB923C), Color(0xFFFFF7ED), Color(0xFFF43F5E), Color(0xFFFDE047), DominanceType.RECESSIVE, 1.7f, true),
-        BirdMorph("obsidian_flare", "Obsidiyen Alev", Color(0xFF18181B), Color(0xFFEF4444), Color(0xFFF97316), Color(0xFFFACC15), Color(0xFFDC2626), DominanceType.RECESSIVE, 2.95f, true)
+        BirdMorph("obsidian_flare", "Obsidiyen Alev", Color(0xFF18181B), Color(0xFFEF4444), Color(0xFFF97316), Color(0xFFFACC15), Color(0xFFDC2626), DominanceType.RECESSIVE, 2.95f, true),
+        BirdMorph("plum_royal", "Kraliyet Erik", Color(0xFF701A75), Color(0xFF4A044E), Color(0xFFF0ABFC), Color(0xFFE879F9), Color(0xFFFCE7F3), DominanceType.CO_DOMINANT, 2.25f, true),
+        BirdMorph("glacier_frost", "Buzul Kristali", Color(0xFFE0F2FE), Color(0xFF7DD3FC), Color(0xFFFFFFFF), Color(0xFF0284C7), Color(0xFFBAE6FD), DominanceType.RECESSIVE, 2.45f, true),
+        BirdMorph("saffron_blaze", "Safran Alevi", Color(0xFFEA580C), Color(0xFFFACC15), Color(0xFFFFEDD5), Color(0xFFB91C1C), Color(0xFFFDE047), DominanceType.DOMINANT, 1.90f, true),
+        BirdMorph("jade_velvet", "Yeşim Kadife", Color(0xFF059669), Color(0xFF064E3B), Color(0xFF6EE7B7), Color(0xFF10B981), Color(0xFFA7F3D0), DominanceType.CO_DOMINANT, 2.05f, true),
+        BirdMorph("coral_sunset", "Mercan Şafağı", Color(0xFFFB7185), Color(0xFFF97316), Color(0xFFFFE4E6), Color(0xFFE11D48), Color(0xFFFDBA74), DominanceType.SEX_LINKED, 2.15f, true),
+        BirdMorph("mauve_mist", "Eflatun Sis", Color(0xFF64748B), Color(0xFF475569), Color(0xFFCBD5E1), Color(0xFF334155), Color(0xFFE2E8F0), DominanceType.RECESSIVE, 1.65f, true),
+        BirdMorph("amber_bronze", "Kehribar Bronz", Color(0xFFB45309), Color(0xFF78350F), Color(0xFFFDE68A), Color(0xFFD97706), Color(0xFFF59E0B), DominanceType.CO_DOMINANT, 1.85f, true),
+        BirdMorph("celestial_aqua", "Göksel Turkuaz", Color(0xFF06B6D4), Color(0xFF0E7490), Color(0xFFCFFAFE), Color(0xFF155E75), Color(0xFF67E8F9), DominanceType.RECESSIVE, 2.30f, true),
+        BirdMorph("rose_quartz", "Gül Kuvarsı", Color(0xFFF472B6), Color(0xFFDB2777), Color(0xFFFCE7F3), Color(0xFF9D174D), Color(0xFFFBCFE8), DominanceType.RECESSIVE, 2.40f, true),
+        BirdMorph("midnight_aurora", "Gece Kutup Işığı", Color(0xFF1E1B4B), Color(0xFF14B8A6), Color(0xFF818CF8), Color(0xFF22D3EE), Color(0xFF34D399), DominanceType.RECESSIVE, 2.85f, true),
+        BirdMorph("lavender_lace", "Lavanta Dantel", Color(0xFFC084FC), Color(0xFFFAF5FF), Color(0xFFF3E8FF), Color(0xFF7E22CE), Color(0xFFD8B4FE), DominanceType.SEX_LINKED, 2.20f, true),
+        BirdMorph("canary_mosaic", "Mozaik Kanarya", Color(0xFFFEF08A), Color(0xFFEF4444), Color(0xFFFFFFFF), Color(0xFFF97316), Color(0xFFFDE047), DominanceType.CO_DOMINANT, 2.00f, true),
+        BirdMorph("olive_golden", "Altın Zeytin", Color(0xFF65A30D), Color(0xFF365314), Color(0xFFD9F99D), Color(0xFFEAB308), Color(0xFFFACC15), DominanceType.DOMINANT, 1.55f, false),
+        BirdMorph("phoenix_crown", "Zümrüdüanka Tacı", Color(0xFFDC2626), Color(0xFFFACC15), Color(0xFFFEF08A), Color(0xFF991B1B), Color(0xFFFFD54F), DominanceType.RECESSIVE, 3.10f, true)
     )
 
-    // 32 Fish & Aquatic Invertebrate Species
+    // 42 Fish & Aquatic Invertebrate Species
     val fishSpecies: List<FishSpecies> = listOf(
         FishSpecies("guppy", "Lepistes", 45, 1, 20, 22f, 28f, 6.8f, 7.8f, FishTemperament.PEACEFUL, 1, false, true, 0.72f, 1.35f, "Renkli yelpaze kuyruklu, hızlı üreyen canlı doğuran."),
         FishSpecies("platy", "Plati", 50, 1, 30, 21f, 27f, 7.0f, 8.0f, FishTemperament.PEACEFUL, 2, false, true, 0.78f, 0.95f, "Dayanıklı, barışçıl ve canlı mercan renkli canlı doğuran."),
@@ -91,32 +115,42 @@ object SpeciesCatalog {
         FishSpecies("goldfish_common", "Yaygın Japon Balığı", 70, 1, 60, 16f, 22f, 7.0f, 8.0f, FishTemperament.PEACEFUL, 1, false, false, 1.10f, 1.15f, "Serin su seven dayanıklı ve iştahlı klasik Japon."),
         FishSpecies("molly", "Moli", 65, 2, 40, 23f, 28f, 7.2f, 8.2f, FishTemperament.PEACEFUL, 2, false, true, 0.86f, 1.0f, "Yosun tırtıklamayı seven, kolay üreyen canlı doğuran."),
         FishSpecies("swordtail", "Kılıçkuyruk", 85, 2, 50, 22f, 27f, 7.0f, 8.0f, FishTemperament.PEACEFUL, 2, false, true, 0.96f, 1.2f, "Erkeğinin uzun kılıç kuyruğuyla tanınan enerjik canlı doğuran."),
+        FishSpecies("celestial_danio", "Galaksi Rasbora", 90, 2, 25, 20f, 25f, 6.5f, 7.5f, FishTemperament.SCHOOLING, 4, false, false, 0.64f, 0.85f, "Koyu gövdesi üstünde altın inci benekleri olan minyatür mücevher."),
         FishSpecies("harlequin_rasbora", "Harlequin Rasbora", 75, 2, 40, 22f, 27f, 6.2f, 7.4f, FishTemperament.SCHOOLING, 4, false, false, 0.68f, 0.85f, "Bakır gövdesinde siyah üçgen desenli sakin sürü balığı."),
         FishSpecies("tiger_barb", "Kaplan Barb", 85, 2, 60, 22f, 27f, 6.5f, 7.6f, FishTemperament.SCHOOLING, 4, false, false, 0.84f, 0.9f, "Altın üstü siyah kaplan çizgili çok hareketli sürü balığı."),
         FishSpecies("corydoras", "Pigme Corydoras", 95, 2, 30, 22f, 26f, 6.4f, 7.4f, FishTemperament.SCHOOLING, 3, false, false, 0.72f, 0.8f, "Taban artıklarını neşeyle temizleyen minik çöpçü sürü balığı."),
         FishSpecies("bristlenose", "Cüce Vatoz", 150, 2, 60, 22f, 27f, 6.5f, 7.6f, FishTemperament.PEACEFUL, 1, false, false, 1.05f, 0.85f, "Camdaki ve köklerdeki yosunları doğal yolla temizler."),
         FishSpecies("cherry_shrimp", "Kiraz Karidesi", 75, 2, 15, 20f, 26f, 6.5f, 7.6f, FishTemperament.PEACEFUL, 3, true, false, 0.56f, 0.4f, "Yosun ve artıkları süpüren minik kırmızı karides; bakıra hassastır!"),
+        FishSpecies("redtail_shrimp", "Kristal Altın Karides", 115, 3, 20, 20f, 25f, 6.2f, 7.2f, FishTemperament.PEACEFUL, 3, true, false, 0.58f, 0.42f, "Kırmızı-beyaz şeritli nadir Caridina karidesi; temiz su sever."),
         FishSpecies("cardinal_tetra", "Kardinal Tetra", 80, 3, 40, 23f, 27f, 5.8f, 7.0f, FishTemperament.SCHOOLING, 4, false, false, 0.66f, 0.85f, "Baştan kuyruğa kıpkırmızı parlayan sürü harikası."),
         FishSpecies("amano_shrimp", "Amano Karidesi", 90, 3, 25, 19f, 26f, 6.5f, 7.6f, FishTemperament.PEACEFUL, 2, true, false, 0.64f, 0.45f, "Saç yosununu bile temizleyen çalışkan karides."),
+        FishSpecies("killifish", "Gökkuşağı Killifish", 165, 3, 35, 21f, 26f, 6.2f, 7.2f, FishTemperament.PEACEFUL, 2, false, false, 0.82f, 1.28f, "Altın ve zümrüt desenli, lir kuyruklu zarif su mücevheri."),
+        FishSpecies("glass_catfish", "Cam Kedi Balığı", 145, 3, 60, 23f, 27f, 6.4f, 7.4f, FishTemperament.SCHOOLING, 4, false, false, 0.88f, 0.95f, "Şeffaf kristal gövdesiyle sürü halinde süzülen şaşırtıcı tür."),
         FishSpecies("kuhli", "Kuhli Loach", 120, 3, 50, 24f, 28f, 6.2f, 7.2f, FishTemperament.NOCTURNAL, 3, false, false, 0.92f, 0.7f, "Yılanımsı sevimli dip balığı; gündüz saklanır, gece tabanı tarar."),
         FishSpecies("pearl_gourami", "İnci Gurami", 180, 3, 80, 24f, 28f, 6.5f, 7.6f, FishTemperament.PEACEFUL, 1, false, false, 1.08f, 1.3f, "İnci benekli gümüş gövdesi ve turuncu göğsüyle asil labirent balığı."),
         FishSpecies("goldfish_oranda", "Oranda Japon", 190, 3, 70, 17f, 22f, 7.0f, 7.8f, FishTemperament.PEACEFUL, 1, false, false, 1.15f, 1.4f, "Başındaki sevimli taç ve tül kuyruğuyla zarif tür."),
         FishSpecies("koi", "Koi Balığı", 380, 3, 150, 12f, 24f, 6.8f, 8.0f, FishTemperament.PEACEFUL, 2, false, false, 1.55f, 1.25f, "Bahçe göletlerinin ve nilüfer havuzlarının görkemli şans balığı."),
+        FishSpecies("dwarf_puffer", "Minik Puffer Balığı", 210, 4, 30, 23f, 27f, 6.8f, 7.8f, FishTemperament.BETTA_TERRITORIAL, 1, false, false, 0.74f, 0.88f, "Helikopter gibi durup dönen meraklı ve şişebilen tatlı su balon balığı!"),
         FishSpecies("goldfish_telescope", "Teleskop Japon", 210, 4, 70, 17f, 22f, 7.0f, 7.8f, FishTemperament.PEACEFUL, 1, false, false, 1.12f, 1.35f, "İri teleskop gözleriyle dikkat çeken barışçıl Japon varyantı."),
         FishSpecies("angelfish", "Melek Balığı", 220, 4, 100, 24f, 28f, 6.5f, 7.4f, FishTemperament.PEACEFUL, 2, false, false, 1.25f, 1.45f, "Üçgen zarif formuyla bitkili büyük tankların yıldızı."),
         FishSpecies("boesemani_rainbow", "Boesemani Gökkuşağı", 250, 4, 100, 24f, 28f, 7.0f, 8.0f, FishTemperament.SCHOOLING, 3, false, false, 1.02f, 1.05f, "Önü kobalt mavi, arkası ateş turuncusu iki renkli nadir tür."),
         FishSpecies("blue_crayfish", "Mavi Kerevit", 230, 4, 60, 18f, 25f, 6.8f, 7.8f, FishTemperament.NOCTURNAL, 1, true, false, 1.08f, 0.35f, "Safir mavi kıskaçlarıyla tabanda gezen zırhlı tatlı su ıstakozu."),
+        FishSpecies("electric_blue_acara", "Elektrik Mavi Acara", 275, 5, 110, 23f, 28f, 6.5f, 7.6f, FishTemperament.PEACEFUL, 2, false, false, 1.18f, 1.18f, "Barışçıl mizaçlı, baştan kuyruğa neon safir parlayan Güney Amerika cichlidi."),
+        FishSpecies("zebra_pleco", "Zebra Vatoz (L046)", 390, 5, 80, 25f, 29f, 6.4f, 7.4f, FishTemperament.NOCTURNAL, 2, false, false, 0.94f, 0.92f, "Siyah beyaz zebra çizgileriyle koleksiyoncuların en aradığı vatoz."),
         FishSpecies("ram_cichlid", "Ramirezi Cichlid", 240, 5, 60, 25f, 29f, 6.0f, 7.0f, FishTemperament.PEACEFUL, 2, false, false, 0.88f, 1.1f, "Cüce cichlid incisi; sıcak ve temiz bitki tankını sever."),
         FishSpecies("malawi_cichlid", "Malawi Cichlid", 260, 5, 120, 24f, 28f, 7.5f, 8.5f, FishTemperament.BETTA_TERRITORIAL, 2, false, false, 1.18f, 0.95f, "Kayalık ve yüksek pH seven canlı renkli Afrika cichlidi."),
         FishSpecies("clownfish", "Palyaço Balığı", 290, 6, 80, 24f, 27f, 7.6f, 8.4f, FishTemperament.PEACEFUL, 2, false, false, 0.92f, 1.0f, "Turuncu-beyaz şeritleriyle akvaryuma neşe katan yıldız."),
+        FishSpecies("dwarf_seahorse", "Cüce Denizatı", 360, 6, 50, 22f, 26f, 7.6f, 8.3f, FishTemperament.PEACEFUL, 2, false, false, 0.85f, 0.90f, "Bitkilere tutunup dikey süzülen zarif ve barışçıl mercan denizatı."),
+        FishSpecies("mandarin_dragonet", "Mandarin Ejder Balığı", 440, 7, 100, 24f, 27f, 7.8f, 8.4f, FishTemperament.PEACEFUL, 1, false, false, 0.90f, 1.32f, "Turkuaz ve turuncu psikodelik desenli resif mücevheri."),
         FishSpecies("discus", "Discus", 480, 6, 120, 27f, 30f, 6.0f, 6.8f, FishTemperament.SCHOOLING, 3, false, false, 1.35f, 1.0f, "Akvaryumların kralı; sıcak ve tertemiz yumuşak su ister."),
         FishSpecies("axolotl", "Aksolotl (Su Ejderi)", 460, 6, 80, 14f, 20f, 6.8f, 7.6f, FishTemperament.PEACEFUL, 1, false, false, 1.24f, 0.7f, "Pembe tüylü solungaçları ve gülümseyen yüzüyle serin su mucizesi."),
+        FishSpecies("peacock_bass", "Tavuskuşu Levreği", 520, 7, 200, 24f, 29f, 6.4f, 7.4f, FishTemperament.PREDATOR, 1, false, false, 1.44f, 1.12f, "Kuyruğunda göz benekli ve altın zırhlı görkemli dev nehir balığı."),
         FishSpecies("oscar", "Astronot (Oscar)", 420, 7, 180, 24f, 28f, 6.5f, 7.5f, FishTemperament.PREDATOR, 1, false, false, 1.48f, 1.05f, "Sahibini tanıyan zeki dev; kendinden küçük balıkları yutabilir!"),
         FishSpecies("flowerhorn", "Flowerhorn Cichlid", 590, 8, 160, 26f, 30f, 7.0f, 8.0f, FishTemperament.BETTA_TERRITORIAL, 1, false, false, 1.42f, 1.15f, "İnci benekli pembe gövdesi ve büyük baş tacıyla akıllı vitrin yıldızı."),
         FishSpecies("arowana", "Gümüş Arowana", 890, 10, 260, 24f, 29f, 6.4f, 7.4f, FishTemperament.PREDATOR, 1, false, false, 1.66f, 1.1f, "Gümüş zırhlı uzun gövdesiyle su yüzeyinde süzülen efsanevi avcı.")
     )
 
-    // 32 Fish Pattern & Fin Variants
+    // 44 Fish Pattern & Fin Variants
     val fishVariants: List<FishVariant> = listOf(
         FishVariant("natural", "Doğal Klasik", Color(0xFF2AA198), Color(0xFFFF8C42), Color(0xFFFFD166), 1.0f, false),
         FishVariant("halfmoon_ruby", "Halfmoon Yakut", Color(0xFFE63946), Color(0xFF9D0208), Color(0xFFFF758F), 1.55f, true),
@@ -149,10 +183,22 @@ object SpeciesCatalog {
         FishVariant("lava_ember", "Lav Koru", Color(0xFF450A0A), Color(0xFFEF4444), Color(0xFFF97316), 2.1f, true),
         FishVariant("jade_silk", "Yeşim İpek", Color(0xFF34D399), Color(0xFF059669), Color(0xFFA7F3D0), 1.8f, true),
         FishVariant("sakura_blush", "Sakura İnci", Color(0xFFFBCFE8), Color(0xFFF472B6), Color(0xFFFFF1F2), 1.9f, false),
-        FishVariant("midnight_cobalt", "Gece Kobalt", Color(0xFF0F172A), Color(0xFF2563EB), Color(0xFF60A5FA), 2.05f, true)
+        FishVariant("midnight_cobalt", "Gece Kobalt", Color(0xFF0F172A), Color(0xFF2563EB), Color(0xFF60A5FA), 2.05f, true),
+        FishVariant("biolum_teal", "Biyolüminesan Turkuaz", Color(0xFF042F2E), Color(0xFF2DD4BF), Color(0xFF5EEAD4), 2.45f, true),
+        FishVariant("crimson_rose", "Kızıl Gül", Color(0xFF9F1239), Color(0xFFFB7185), Color(0xFFFFE4E6), 1.85f, true),
+        FishVariant("copper_metallic", "Metalik Bakır", Color(0xFF9A3412), Color(0xFFEA580C), Color(0xFFFDBA74), 1.95f, true),
+        FishVariant("amethyst_veil", "Ametist Tül", Color(0xFF6D28D9), Color(0xFFC084FC), Color(0xFFF3E8FF), 2.15f, true),
+        FishVariant("lemon_veil", "Limon Tül", Color(0xFFFEF08A), Color(0xFFEAB308), Color(0xFFFFFFFF), 1.65f, false),
+        FishVariant("obsidian_gold", "Obsidiyen Altın", Color(0xFF09090B), Color(0xFFFACC15), Color(0xFFF59E0B), 2.55f, true),
+        FishVariant("pearl_opal", "İnci Opal", Color(0xFFF8FAFC), Color(0xFF67E8F9), Color(0xFFFBCFE8), 2.35f, true),
+        FishVariant("sanke_tricolor", "Taisho Sanke", Color(0xFFFFFFFF), Color(0xFFEF4444), Color(0xFF18181B), 2.00f, false),
+        FishVariant("asagi_indigo", "Asagi Çivit", Color(0xFF64748B), Color(0xFFEF4444), Color(0xFF38BDF8), 2.10f, true),
+        FishVariant("phoenix_fin", "Anka Tül Kuyruk", Color(0xFFDC2626), Color(0xFFF97316), Color(0xFFFDE047), 2.50f, true),
+        FishVariant("seafoam_mint", "Deniz Köpüğü", Color(0xFF99F6E4), Color(0xFF14B8A6), Color(0xFFCCFBF1), 1.75f, false),
+        FishVariant("starburst_koi", "Yıldız Patlaması", Color(0xFF1E3A8A), Color(0xFFFBBF24), Color(0xFF38BDF8), 2.65f, true)
     )
 
-    // 12 Aquatic Plants
+    // 18 Aquatic Plants
     val aquaticPlants: List<AquaticPlantDef> = listOf(
         AquaticPlantDef("anubias", "Anubias Nana", 45, 0.35f, 0.45f, false, Color(0xFF2E7D32)),
         AquaticPlantDef("java_fern", "Java Fern", 50, 0.40f, 0.50f, false, Color(0xFF43A047)),
@@ -165,10 +211,16 @@ object SpeciesCatalog {
         AquaticPlantDef("frogbit", "Kurbağa Otu (Yüzen)", 45, 0.80f, 0.50f, true, Color(0xFF7CB342)),
         AquaticPlantDef("moss_ball", "Marimo Yosun Topu", 55, 0.30f, 0.35f, false, Color(0xFF33691E)),
         AquaticPlantDef("vallisneria", "Vallisneria Saz", 60, 0.55f, 0.60f, false, Color(0xFF558B2F)),
-        AquaticPlantDef("red_lotus", "Kızıl Nilüfer", 95, 0.60f, 0.55f, true, Color(0xFFD8436A))
+        AquaticPlantDef("red_lotus", "Kızıl Nilüfer", 95, 0.60f, 0.55f, true, Color(0xFFD8436A)),
+        AquaticPlantDef("monte_carlo", "Monte Carlo Taban Halısı", 65, 0.52f, 0.64f, false, Color(0xFF689F38)),
+        AquaticPlantDef("bucephalandra", "Bucephalandra Zümrüt", 110, 0.45f, 0.58f, false, Color(0xFF00695C)),
+        AquaticPlantDef("ludwigia_red", "Ludwigia Süper Kızıl", 80, 0.70f, 0.66f, false, Color(0xFFD32F2F)),
+        AquaticPlantDef("hygrophila", "Hygrophila Çınar Yaprağı", 55, 0.68f, 0.68f, false, Color(0xFF2E7D32)),
+        AquaticPlantDef("crinum_onion", "Kıvırcık Crinum", 90, 0.58f, 0.62f, false, Color(0xFF1B5E20)),
+        AquaticPlantDef("salvinia_natans", "Salvinia Su Eğreltisi", 48, 0.82f, 0.48f, true, Color(0xFF9CCC65))
     )
 
-    // Extensive Sandbox World Builder Catalog (44 rich items across terrain, water, aviaries/tanks, flora, decor & shop styles)
+    // Extensive Sandbox World Builder Catalog (56 rich items across terrain, water, aviaries/tanks, flora, decor & shop styles)
     val sandboxItems: List<SandboxCatalogItem> = listOf(
         // Terrain & Paths
         SandboxCatalogItem("tile_grass", "Canlı Çimen", SandboxCategory.TERRAIN, 15, 1, Color(0xFF6BBF59), Color(0xFF4FA140), null, 1, "Bahçeniz için yumuşak yeşil çimen karo"),
@@ -179,6 +231,8 @@ object SpeciesCatalog {
         SandboxCatalogItem("tile_marble", "Mermer Avlu", SandboxCategory.TERRAIN, 75, 3, Color(0xFFEDE8DF), Color(0xFFCFC7B8), null, 1, "Şık açık hava sergileme zemini"),
         SandboxCatalogItem("tile_sand", "Sahil Kumu", SandboxCategory.TERRAIN, 20, 1, Color(0xFFEED39A), Color(0xFFD5B678), null, 0, "İskele ve gölet kenarı ince kumu"),
         SandboxCatalogItem("tile_moss", "Orman Yosun Zemini", SandboxCategory.TERRAIN, 30, 2, Color(0xFF4B8F52), Color(0xFF316638), null, 2, "Kuşlar ve gölet kenarı için doğal yosun"),
+        SandboxCatalogItem("tile_terracotta", "Akdeniz Pişmiş Toprak", SandboxCategory.TERRAIN, 38, 1, Color(0xFFC96A4A), Color(0xFF9E472A), null, 1, "Sıcak Akdeniz avlusu için kiremit taş"),
+        SandboxCatalogItem("tile_granite", "Koyu Granit Karo", SandboxCategory.TERRAIN, 55, 2, Color(0xFF455A64), Color(0xFF263238), null, 1, "Modern teras ve şelale kenarı graniti"),
 
         // Water Ponds & Waterfalls
         SandboxCatalogItem("pond_koi", "Doğal Koi Göleti", SandboxCategory.WATER, 450, 1, Color(0xFF1F9BA3), Color(0xFF8DE4E8), HabitatType.POND_KOI, 8, "Balıklarınızı özgürce salabileceğiniz nilüferli gölet!"),
@@ -187,6 +241,7 @@ object SpeciesCatalog {
         SandboxCatalogItem("pond_stream", "Dere Kanalı", SandboxCategory.WATER, 95, 1, Color(0xFF2CA8B0), Color(0xFFA2E8EC), null, 3, "Göletleri birleştiren berrak akarsu"),
         SandboxCatalogItem("bridge_wood", "Japon Ahşap Köprüsü", SandboxCategory.WATER, 180, 2, Color(0xFFB54434), Color(0xFF7C271B), null, 4, "Dere ve göletlerin üzerinden geçen kemerli köprü"),
         SandboxCatalogItem("lilypad_cluster", "Nilüfer Kümesi", SandboxCategory.WATER, 55, 1, Color(0xFF43A047), Color(0xFFF48FB1), null, 3, "Gölet üstünde yüzen çiçekli nilüferler"),
+        SandboxCatalogItem("pond_lotus_basin", "Nilüfer Taş Havuzu", SandboxCategory.WATER, 130, 2, Color(0xFF26C6DA), Color(0xFFF06292), null, 4, "Bahçeye serinlik veren çiçekli taş süs havuzu"),
 
         // Aviaries, Cages & Tanks placed in World
         SandboxCatalogItem("build_aviary_garden", "Dev Bahçe Voliyeri", SandboxCategory.AVIARY, 850, 1, Color(0xFFD97736), Color(0xFF8D5524), HabitatType.AVIARY_GARDEN, 15, "14 kuşun özgürce uçabileceği dev yürüyüşlü voliyer!"),
@@ -206,8 +261,11 @@ object SpeciesCatalog {
         SandboxCatalogItem("tree_pine", "Fıstık Çamı", SandboxCategory.FLORA, 135, 1, Color(0xFF2E6F40), Color(0xFF5C4033), null, 5, "Gölge veren görkemli çam ağacı"),
         SandboxCatalogItem("tree_lemon", "Limon Ağacı", SandboxCategory.FLORA, 150, 2, Color(0xFF4CAF50), Color(0xFFFDD835), null, 5, "Sarı limonlarıyla bahçeye Akdeniz kokusu katar"),
         SandboxCatalogItem("tree_palm", "Tropikal Palmiye", SandboxCategory.FLORA, 130, 2, Color(0xFF4CAF50), Color(0xFF8D6E63), null, 4, "Sahil ve gölet kenarı palmiyesi"),
+        SandboxCatalogItem("tree_jacaranda", "Mor Jakaranda Ağacı", SandboxCategory.FLORA, 175, 2, Color(0xFF8B5CF6), Color(0xFF6D4C41), null, 6, "Mor çiçekli dallarıyla tüm bahçeyi renklendiren ağaç"),
+        SandboxCatalogItem("tree_wisteria", "Salkım Wisteria Ağacı", SandboxCategory.FLORA, 195, 3, Color(0xFFA78BFA), Color(0xFF5D4037), null, 6, "Sarkan mor çiçek salkımlarıyla masalsı gölgelik ağaç"),
         SandboxCatalogItem("bush_flower", "Çiçekli Çalı", SandboxCategory.FLORA, 45, 1, Color(0xFF43A047), Color(0xFFFFCA28), null, 2, "Arı ve ispinozları çeken renkli çalı"),
         SandboxCatalogItem("bush_lavender", "Lavanta Çalısı", SandboxCategory.FLORA, 55, 1, Color(0xFF8B5CF6), Color(0xFF4C1D95), null, 3, "Mis kokulu mor lavanta öbeği"),
+        SandboxCatalogItem("bush_hibiscus", "Kızıl Hibiskus Çalısı", SandboxCategory.FLORA, 65, 2, Color(0xFFE11D48), Color(0xFF15803D), null, 3, "Tropikal kuşları çeken canlı kırmızı çiçekli çalı"),
         SandboxCatalogItem("bamboo_grove", "Bambu Korusu", SandboxCategory.FLORA, 90, 2, Color(0xFF7CB342), Color(0xFF33691E), null, 4, "Huzurlu bambu kümesi"),
 
         // Decor, Furniture & Lighting
@@ -216,10 +274,16 @@ object SpeciesCatalog {
         SandboxCatalogItem("decor_swing", "Bahçe Salıncağı", SandboxCategory.DECOR, 175, 2, Color(0xFFA97142), Color(0xFFF4A261), null, 4, "Bahçede sallanmalı şık ahşap salıncak"),
         SandboxCatalogItem("decor_welcome_arch", "Çiçekli Giriş Takı", SandboxCategory.DECOR, 220, 2, Color(0xFFEC4899), Color(0xFF8D6E63), null, 6, "Müşterileri karşılayan süslü bahçe kemeri"),
         SandboxCatalogItem("decor_gazebo", "Çay Çardağı", SandboxCategory.DECOR, 320, 2, Color(0xFFA1683A), Color(0xFFFAF6EE), null, 6, "Çay bahçesi ilhamı veren gölgelik çardak"),
-        SandboxCatalogItem("decor_fountain", "Kuş Banyosu Çeşmesi", SandboxCategory.DECOR, 160, 1, Color(0xFFCFD8DC), Color(0xFF4DD0E1), null, 5, "Özgür kuşların gelip su içtiği mermer çeşme"),
+        SandboxCatalogItem("decor_fountain", "Kuş Banyosu Çeşmesi", SandboxCategory.DECOR, 160, 1, Color(0xFFCFD8DC), Color(0xFF4DD0E1), null, 5, "Dokunup dilek altını atabileceğiniz şifalı mermer çeşme"),
         SandboxCatalogItem("decor_parrot_stand", "Açık Papağan Tüneği", SandboxCategory.DECOR, 110, 1, Color(0xFFB97A57), Color(0xFFE63946), null, 4, "Eğitimli papağanların dışarıda konduğu tünek"),
         SandboxCatalogItem("decor_lighthouse_mini", "Minyatür Deniz Feneri", SandboxCategory.DECOR, 260, 3, Color(0xFFE63946), Color(0xFFFDFBF7), null, 6, "Sahil ve havuz kenarında gece parlayan fener"),
         SandboxCatalogItem("decor_statue", "Altın Kuş & Balık Heykeli", SandboxCategory.DECOR, 420, 4, Color(0xFFE8A838), Color(0xFFFFF8E1), null, 8, "Dükkana ve bahçeye prestij katan anıt heykel"),
+        SandboxCatalogItem("decor_windmill", "Ahşap Bahçe Yel Değirmeni", SandboxCategory.DECOR, 240, 2, Color(0xFFB45309), Color(0xFFFDFBF7), null, 6, "Rüzgar estikçe kanatları dönen sevimli bahçe değirmeni"),
+        SandboxCatalogItem("decor_zen_lantern", "Japon Taş Zen Feneri", SandboxCategory.DECOR, 115, 2, Color(0xFF94A3B8), Color(0xFFFDE047), null, 4, "Gölet kenarında gece sıcak ışık yayan Toro taş fener"),
+        SandboxCatalogItem("decor_bonsai", "Kraliyet Bonsai Ağacı", SandboxCategory.DECOR, 185, 2, Color(0xFF22C55E), Color(0xFF78350F), null, 5, "Mermer kaideli asırlık minyatür bonsai heykeli"),
+        SandboxCatalogItem("decor_solar_lamp", "Güneş Enerjili Modern Direk", SandboxCategory.DECOR, 95, 1, Color(0xFF334155), Color(0xFF38BDF8), null, 3, "Gece mavi-beyaz LED ışık yayan çevreci bahçe lambası"),
+        SandboxCatalogItem("decor_feeding_bell", "Koi & Kuş Besleme Çanı", SandboxCategory.DECOR, 145, 2, Color(0xFFEAB308), Color(0xFF78350F), null, 5, "Çaldığında yakındaki tüm canlılara yem neşesi veren pirinç çan"),
+        SandboxCatalogItem("decor_pergola", "Ahşap Çiçek Pergolası", SandboxCategory.DECOR, 290, 3, Color(0xFF9A5B32), Color(0xFFF472B6), null, 7, "Üzeri sarmaşık çiçekli ferah dinlenme pergolası"),
 
         // Shop Style & Upgrades
         SandboxCatalogItem("shop_paint_lagoon", "Lagün Duvar & Zemin Boyası", SandboxCategory.SHOP_THEME, 150, 1, Color(0xFF1B8A8F), Color(0xFFFAF6EE), null, 3, "Dükkan atmosferini tazeleyen lagün teması"),

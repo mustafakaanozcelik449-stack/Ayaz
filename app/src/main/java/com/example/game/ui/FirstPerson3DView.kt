@@ -30,7 +30,8 @@ fun FirstPerson3DView(
     stateProvider: () -> WorldUiState,
     particlePool: ParticlePool,
     onLookDelta: (Float, Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxRenderLongSidePx: Int = 960
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -43,6 +44,31 @@ fun FirstPerson3DView(
     }
 
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    var surfaceLayoutW by remember { mutableStateOf(0) }
+    var surfaceLayoutH by remember { mutableStateOf(0) }
+    var lastAppliedMaxLong by remember { mutableStateOf(0) }
+    val targetMaxLong by rememberUpdatedState(maxRenderLongSidePx)
+
+    fun applyFixedSurfaceResolution(view: GLSurfaceView, w: Int, h: Int, maxLong: Int) {
+        if (w <= 0 || h <= 0) return
+        val longSide = maxOf(w, h)
+        if (longSide > maxLong) {
+            val scale = maxLong.toFloat() / longSide.toFloat()
+            val rw = (w * scale).roundToInt().coerceAtLeast(320)
+            val rh = (h * scale).roundToInt().coerceAtLeast(240)
+            view.holder.setFixedSize(rw, rh)
+        } else {
+            view.holder.setFixedSize(w, h)
+        }
+        lastAppliedMaxLong = maxLong
+    }
+
+    androidx.compose.runtime.LaunchedEffect(targetMaxLong, glViewRef, surfaceLayoutW, surfaceLayoutH) {
+        val view = glViewRef ?: return@LaunchedEffect
+        if (surfaceLayoutW > 0 && surfaceLayoutH > 0 && lastAppliedMaxLong != targetMaxLong) {
+            applyFixedSurfaceResolution(view, surfaceLayoutW, surfaceLayoutH, targetMaxLong)
+        }
+    }
 
     DisposableEffect(lifecycleOwner, glViewRef) {
         val view = glViewRef
@@ -73,14 +99,9 @@ fun FirstPerson3DView(
                     val oldW = oldRight - oldLeft
                     val oldH = oldBottom - oldTop
                     if (w > 0 && h > 0 && (w != oldW || h != oldH)) {
-                        val maxLong = 960
-                        val longSide = maxOf(w, h)
-                        if (longSide > maxLong) {
-                            val scale = maxLong.toFloat() / longSide.toFloat()
-                            val rw = (w * scale).roundToInt().coerceAtLeast(320)
-                            val rh = (h * scale).roundToInt().coerceAtLeast(240)
-                            (v as GLSurfaceView).holder.setFixedSize(rw, rh)
-                        }
+                        surfaceLayoutW = w
+                        surfaceLayoutH = h
+                        applyFixedSurfaceResolution(v as GLSurfaceView, w, h, targetMaxLong)
                     }
                 }
                 glViewRef = this

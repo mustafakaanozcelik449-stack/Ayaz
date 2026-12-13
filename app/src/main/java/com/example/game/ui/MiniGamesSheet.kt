@@ -224,6 +224,14 @@ fun BirdMiniGamesSheet(
                 titles.forEachIndexed { i, t ->
                     FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(t) })
                 }
+                OutlinedButton(
+                    onClick = { vm.openPanel(com.example.game.engine.ActivePanel.BIRD_SHOW) },
+                    modifier = Modifier.testTag("open_bird_show_btn")
+                ) { Text("Sahne Şovu ✨") }
+                OutlinedButton(
+                    onClick = { vm.openPanel(com.example.game.engine.ActivePanel.CORAL_DIVE) },
+                    modifier = Modifier.testTag("open_coral_dive_btn")
+                ) { Text("Mercan Dalışı 🤿") }
             }
 
             when (tab) {

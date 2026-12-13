@@ -12,6 +12,7 @@ import com.example.game.data.HabitatEntity
 import com.example.game.data.PlayerStateEntity
 import com.example.game.data.SandboxTileEntity
 import com.example.game.data.WorldRepository
+import com.example.game.model.AuctionLot
 import com.example.game.model.ActiveIntlShipment
 import com.example.game.model.ActiveRaceState
 import com.example.game.model.ActiveTool
@@ -21,6 +22,7 @@ import com.example.game.model.CargoCrateItem
 import com.example.game.model.ChainBranchState
 import com.example.game.model.CityAndChainCatalog
 import com.example.game.model.CityCargoContract
+import com.example.game.model.ContestEntryResult
 import com.example.game.model.CourierPhase
 import com.example.game.model.CourierProfile
 import com.example.game.model.CratePayloadKind
@@ -28,12 +30,16 @@ import com.example.game.model.CreatureKind
 import com.example.game.model.CustomerProfile
 import com.example.game.model.DailyQuest
 import com.example.game.model.DiseaseType
+import com.example.game.model.DynamicWeatherType
 import com.example.game.model.EscapedThiefCase
 import com.example.game.model.GeneticsEngine
+import com.example.game.model.GraphicsPreset
 import com.example.game.model.HabitatType
 import com.example.game.model.HeistTarget
 import com.example.game.model.HeistToolType
 import com.example.game.model.InternationalTradePartner
+import com.example.game.model.MegaContentCatalog
+import com.example.game.model.PerfControlSettings
 import com.example.game.model.PlayableCityDef
 import com.example.game.model.PoliceArrestSummary
 import com.example.game.model.PoliceOfficerProfile
@@ -42,17 +48,20 @@ import com.example.game.model.RaceCourse
 import com.example.game.model.Sex
 import com.example.game.model.SpeciesCatalog
 import com.example.game.model.StockTicker
+import com.example.game.model.TargetFpsOption
 import com.example.game.model.TabletOrder
 import com.example.game.model.ThiefPhase
 import com.example.game.model.ThiefProfile
 import com.example.game.model.TurkeyClock
 import com.example.game.model.VehicleType
+import com.example.game.model.WeatherPhysicsCatalog
 import com.example.game.model.WorldActivitiesCatalog
 import com.example.game.model.WorldZone
 import com.example.game.net.DailyNatureCard
 import com.example.game.net.LiveWeatherInfo
 import com.example.game.net.OnlineSpeciesInfo
 import android.content.Intent
+import com.example.game.coop.CoopRenderPlayer
 import com.example.game.net.OnlineSpeciesRepository
 import com.example.game.update.AppUpdateStatus
 import com.example.game.update.AppUpdateUiState
@@ -96,7 +105,13 @@ enum class ActivePanel {
     GLOBAL_TRADE,
     HEIST_ACTIVITIES,
     WORLD_MAP,
-    DELIVERY_VERIFY
+    DELIVERY_VERIFY,
+    CONTEST_TROPHY,
+    AUCTION_RIVALS,
+    SETTINGS_PERFORMANCE,
+    CORAL_DIVE,
+    BIRD_SHOW,
+    ONLINE_COOP
 }
 
 enum class CrosshairHitKind {
@@ -114,6 +129,7 @@ enum class CrosshairHitKind {
     HELIPAD,
     SKY_TRAVEL_GATE,
     CHAIN_BRANCH,
+    WORLD_RELIC,
     CARGO_DROP,
     PARKED_VEHICLE,
     SHOP_SIGN,
@@ -124,7 +140,14 @@ enum class CrosshairHitKind {
     SANDBOX_GROUND,
     BED,
     DELIVERY_CRATE,
-    VET_CLINIC
+    VET_CLINIC,
+    DECOR_FOUNTAIN,
+    PARK_BENCH,
+    FEEDING_BELL,
+    FRIENDLY_NPC,
+    UPSTAIRS_TV,
+    UPSTAIRS_SOFA,
+    CORAL_DIVE_SPOT
 }
 
 data class CrosshairTarget(
@@ -133,6 +156,7 @@ data class CrosshairTarget(
     val subtitle: String = "",
     val habitatId: Long? = null,
     val crateId: String? = null,
+    val relicId: String? = null,
     val gridX: Int = 0,
     val gridZ: Int = 0
 )
@@ -158,6 +182,7 @@ data class WorldUiState(
     val vehicleSteerNorm: Float = 0f,
     val vehicleRollDeg: Float = 0f,
     val vehiclePitchDeg: Float = 0f,
+    val wheelSpinDeg: Float = 0f,
     val toolSwingProgress: Float = 0f,
     val yawDeg: Float = 0f, // Facing -Z directly toward showcase bird cages, aquariums & shop banner
     val pitchDeg: Float = -3f,
@@ -198,7 +223,18 @@ data class WorldUiState(
     val photoMode: Boolean = false,
     val simTimeSec: Float = 0f,
     val urgentCareCount: Int = 0,
-    val vetAlertCount: Int = 0
+    val vetAlertCount: Int = 0,
+    val perfSettings: PerfControlSettings = PerfControlSettings(),
+    val dynamicWeather: DynamicWeatherType = DynamicWeatherType.SUNNY,
+    val auctionLots: List<AuctionLot> = emptyList(),
+    val collectedRelics: Set<String> = emptySet(),
+    val earnedTrophies: Set<String> = emptySet(),
+    val discoveredCombos: Set<String> = emptySet(),
+    val lastContestResult: ContestEntryResult? = null,
+    val upstairsTvChannel: Int = 0,
+    val coopRoomCode: String? = null,
+    val coopMyUserId: String = "",
+    val coopPlayers: List<CoopRenderPlayer> = emptyList()
 )
 
 @Stable
@@ -229,6 +265,14 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var lastEncodedShipments: String = ""
     private var lastBranchesRef: List<ChainBranchState>? = null
     private var lastEncodedBranches: String = ""
+    private var lastAuctionLotsRef: List<AuctionLot>? = null
+    private var lastEncodedAuctionLots: String = ""
+    private var lastRelicsRef: Set<String>? = null
+    private var lastEncodedRelics: String = ""
+    private var lastTrophiesRef: Set<String>? = null
+    private var lastEncodedTrophies: String = ""
+    private var lastCombosRef: Set<String>? = null
+    private var lastEncodedCombos: String = ""
     private var bioAccumulator = 0f
     private var saveAccumulator = 0f
     private var hudAccumulator = 0f
@@ -236,6 +280,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var creatureMotionAcc = 0.042f
     private var speechTimer = 0f
     private var speechShowTimer = 0f
+    private var weatherCycleTimerSec = 0f
+    private var wheelSpinDeg = 0f
 
     private inline fun mutateState(
         syncHud: Boolean = true,
@@ -260,17 +306,41 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 lastBranchesRef = updated.chainBranches
                 lastEncodedBranches = CityAndChainCatalog.encodeBranches(updated.chainBranches)
             }
+            if (updated.auctionLots !== lastAuctionLotsRef) {
+                lastAuctionLotsRef = updated.auctionLots
+                lastEncodedAuctionLots = MegaContentCatalog.encodeAuctionLots(updated.auctionLots)
+            }
+            if (updated.collectedRelics !== lastRelicsRef) {
+                lastRelicsRef = updated.collectedRelics
+                lastEncodedRelics = WorldExpansionEngine.joinCsvSet(updated.collectedRelics)
+            }
+            if (updated.earnedTrophies !== lastTrophiesRef) {
+                lastTrophiesRef = updated.earnedTrophies
+                lastEncodedTrophies = WorldExpansionEngine.joinCsvSet(updated.earnedTrophies)
+            }
+            if (updated.discoveredCombos !== lastCombosRef) {
+                lastCombosRef = updated.discoveredCombos
+                lastEncodedCombos = WorldExpansionEngine.joinCsvSet(updated.discoveredCombos)
+            }
             val syncedPlayer = if (
                 updated.player.pendingCratesJson != lastEncodedCrates ||
                 updated.player.escapedCasesJson != lastEncodedCases ||
                 updated.player.intlShipmentsJson != lastEncodedShipments ||
-                updated.player.chainBranchesJson != lastEncodedBranches
+                updated.player.chainBranchesJson != lastEncodedBranches ||
+                updated.player.auctionLotsJson != lastEncodedAuctionLots ||
+                updated.player.collectedRelicsCsv != lastEncodedRelics ||
+                updated.player.trophiesCsv != lastEncodedTrophies ||
+                updated.player.discoveredCombosCsv != lastEncodedCombos
             ) {
                 updated.player.copy(
                     pendingCratesJson = lastEncodedCrates,
                     escapedCasesJson = lastEncodedCases,
                     intlShipmentsJson = lastEncodedShipments,
-                    chainBranchesJson = lastEncodedBranches
+                    chainBranchesJson = lastEncodedBranches,
+                    auctionLotsJson = lastEncodedAuctionLots,
+                    collectedRelicsCsv = lastEncodedRelics,
+                    trophiesCsv = lastEncodedTrophies,
+                    discoveredCombosCsv = lastEncodedCombos
                 )
             } else {
                 updated.player
@@ -315,6 +385,12 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var policeCooldownSec = 0f
     private var incomingOrderTimerSec = 10f
     private var cityArrivalCooldownSec = 0f
+    private var lastFountainWishSec = -30f
+    private var lastBenchRestSec = -30f
+    private var lastSofaRestSec = -30f
+    private var lastBellRingSec = -30f
+    private var lastNpcGreetSec = -30f
+    private var zoneAmbientTimerSec = 3f
     private var cachedHabitatsRef: List<HabitatEntity> = emptyList()
     private var cachedHabitatsMap: Map<Long, HabitatEntity> = emptyMap()
     private var cachedHabMinX = -20f
@@ -375,6 +451,22 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             val loadedCases = decodeEscapedCases(p.escapedCasesJson)
             val loadedShipments = WorldActivitiesCatalog.decodeShipments(p.intlShipmentsJson)
             val loadedBranches = CityAndChainCatalog.decodeBranches(p.chainBranchesJson)
+            val restoredPerf = PerfControlSettings(
+                graphicsPreset = GraphicsPreset.fromId(p.graphicsPreset),
+                targetFps = TargetFpsOption.fromInt(p.targetFps).fps,
+                drawDistanceMul = p.drawDistanceMul.coerceIn(0.6f, 1.5f),
+                steerSensitivity = p.steerSensitivity.coerceIn(0.5f, 2.0f),
+                tiltSteering = p.tiltSteering,
+                weatherAutoCycle = p.weatherAutoCycle
+            )
+            val restoredWeather = DynamicWeatherType.fromId(p.weather)
+            val restoredRelics = WorldExpansionEngine.parseCsvSet(p.collectedRelicsCsv)
+            val restoredTrophies = WorldExpansionEngine.parseCsvSet(p.trophiesCsv)
+            val ownedCombos = c.map { WorldExpansionEngine.comboKey(it.kind, it.speciesId, it.morphOrVariantId) }
+            val restoredCombos = WorldExpansionEngine.parseCsvSet(p.discoveredCombosCsv) + ownedCombos
+            val restoredAuctions = MegaContentCatalog.decodeAuctionLots(p.auctionLotsJson).ifEmpty {
+                MegaContentCatalog.generateDailyAuctionLots(p.dayCount)
+            }
             val codeCrate = loadedCrates.firstOrNull { it.needsCourierCode }
             val restoredCourier = if (codeCrate != null) {
                 CourierProfile(
@@ -409,7 +501,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     activeCustomer = if (p.shopOpen) spawnCustomer(p, c, initialRating) else null,
                     toastMessage = initAlertToast,
                     urgentCareCount = countUrgentCare(h),
-                    vetAlertCount = countVetAlerts(c)
+                    vetAlertCount = countVetAlerts(c),
+                    perfSettings = restoredPerf,
+                    dynamicWeather = restoredWeather,
+                    auctionLots = restoredAuctions,
+                    collectedRelics = restoredRelics,
+                    earnedTrophies = restoredTrophies,
+                    discoveredCombos = restoredCombos
                 )
             }
             onlineRepo.prefetchDefaults(c.map { it.speciesId }.distinct())
@@ -487,7 +585,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 val isMounted = activeVehicle != VehicleType.NONE
                 val isBoatOnly = isMounted && activeVehicle.isWatercraft && !activeVehicle.isAircraft && activeVehicle.styleTag != "ATV"
                 val isAmphibian = activeVehicle == VehicleType.AMPHIBIAN_BUGGY
-                val steerNow = if (abs(vehicleSteerInput) > 0.04f) vehicleSteerInput else moveStickX
+                val weatherFx = s.dynamicWeather
+                val steerSens = if (isMounted) s.perfSettings.steerSensitivity.coerceIn(0.5f, 2.0f) else 1.0f
+                val rawSteerNow = if (abs(vehicleSteerInput) > 0.04f) vehicleSteerInput else moveStickX
+                val steerNow = (rawSteerNow * steerSens).coerceIn(-1.25f, 1.25f)
                 val throttleNow = if (abs(vehicleThrottleInput) > 0.04f) vehicleThrottleInput else moveStickY
                 val hasInput = if (isMounted) {
                     abs(steerNow) > 0.04f || abs(throttleNow) > 0.04f
@@ -508,11 +609,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val onPaved = isOnPavedRoad(px, pz)
-                val offRoadDrag = if (isMounted && !activeVehicle.isAircraft && !isBoatOnly && !onPaved && activeVehicle.styleTag != "ATV") 0.86f else 1.0f
+                val offRoadDrag = if (isMounted && !activeVehicle.isAircraft && !isBoatOnly && !onPaved && activeVehicle.styleTag != "ATV") {
+                    0.86f * (0.90f + weatherFx.roadGripMul * 0.10f)
+                } else 1.0f
 
                 if (isMounted) {
                     val steerSmoothRate = if (activeVehicle.isAircraft) 5.5f else if (isBoatOnly) 6.0f else 9.5f
-                    smoothSteerNorm += (steerNow - smoothSteerNorm) * (dt * steerSmoothRate).coerceIn(0.08f, 0.50f)
+                    smoothSteerNorm += (steerNow.coerceIn(-1f, 1f) - smoothSteerNorm) * (dt * steerSmoothRate).coerceIn(0.08f, 0.50f)
                     val effectiveMaxSpeed = maxSpeed * offRoadDrag
                     val targetSpeed = when {
                         throttleNow > 0.04f -> throttleNow * effectiveMaxSpeed
@@ -524,17 +627,18 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         val isBraking = (signedVehicleSpeed > 0.4f && throttleNow < -0.04f) ||
                             (signedVehicleSpeed < -0.4f && throttleNow > 0.04f)
                         val speedFrac = (abs(signedVehicleSpeed) / effectiveMaxSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.2f)
+                        val gripAccelMul = if (!activeVehicle.isAircraft && !isBoatOnly) weatherFx.roadGripMul.coerceIn(0.45f, 1.0f) else 1.0f
                         val accelRate = when {
-                            isBraking -> if (activeVehicle.isAircraft) 4.2f else 11.5f
+                            isBraking -> if (activeVehicle.isAircraft) 4.2f else 11.5f * gripAccelMul
                             activeVehicle.isAircraft -> 4.6f
                             isBoatOnly -> 3.8f
-                            else -> (6.8f - speedFrac * 2.6f).coerceAtLeast(2.8f)
+                            else -> (6.8f - speedFrac * 2.6f).coerceAtLeast(2.8f) * gripAccelMul
                         }
                         val prevSpd = signedVehicleSpeed
                         signedVehicleSpeed += (targetSpeed - signedVehicleSpeed) * (dt * accelRate).coerceIn(0.05f, 0.60f)
                         accelBias = ((signedVehicleSpeed - prevSpd) / dt.coerceAtLeast(0.01f)).coerceIn(-18f, 18f)
                     } else {
-                        val coastRate = if (activeVehicle.isAircraft) 0.85f else if (isBoatOnly) 1.35f else 2.25f
+                        val coastRate = if (activeVehicle.isAircraft) 0.85f else if (isBoatOnly) 1.35f else 2.25f * weatherFx.roadGripMul.coerceIn(0.55f, 1.0f)
                         val coastDamp = kotlin.math.exp(-coastRate * dt).coerceIn(0.45f, 0.995f)
                         signedVehicleSpeed *= coastDamp
                         if (abs(signedVehicleSpeed) < 0.08f) signedVehicleSpeed = 0f
@@ -569,41 +673,46 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     val rightZ = sin(yawRad).toFloat()
 
                     if (activeVehicle.isAircraft) {
-                        // Gentle wind drift + aerodynamic momentum
-                        val windX = sin(s.simTimeSec * 0.45f) * 0.55f
-                        val windZ = cos(s.simTimeSec * 0.37f) * 0.55f
+                        // Weather-driven crosswind drift + aerodynamic momentum
+                        val windScale = 0.45f + weatherFx.windStrength * 0.55f
+                        val windX = sin(s.simTimeSec * 0.45f) * windScale
+                        val windZ = cos(s.simTimeSec * 0.37f) * windScale
                         val targetVx = fwdX * signedVehicleSpeed + windX
                         val targetVz = fwdZ * signedVehicleSpeed + windZ
                         val aeroBlend = (dt * 4.5f).coerceIn(0.06f, 0.45f)
                         velX += (targetVx - velX) * aeroBlend
                         velZ += (targetVz - velZ) * aeroBlend
                     } else {
-                        // Real 2D tire/hull grip: separate forward propulsion from lateral momentum (subtle drift!)
+                        // Real 2D tire/hull grip modulated by dynamic weather grip (rain/snow drift!)
                         val curFwd = velX * fwdX + velZ * fwdZ
                         val curLat = velX * rightX + velZ * rightZ
                         val nextFwd = curFwd + (signedVehicleSpeed - curFwd) * (dt * 12f).coerceIn(0.15f, 0.85f)
                         val gripDampRate = when {
                             isBoatOnly -> 2.8f
-                            onPaved -> 9.8f
-                            else -> 5.2f // looser traction on grass/dirt!
+                            onPaved -> 9.8f * weatherFx.roadGripMul.coerceIn(0.38f, 1.0f)
+                            else -> 5.2f * weatherFx.roadGripMul.coerceIn(0.35f, 1.0f)
                         }
                         val nextLat = curLat * kotlin.math.exp(-gripDampRate * dt).coerceIn(0.35f, 0.98f)
                         velX = fwdX * nextFwd + rightX * nextLat
                         velZ = fwdZ * nextFwd + rightZ * nextLat
                     }
 
-                    // Dynamic realistic bank roll & suspension pitch
+                    // Advance tire spin degrees smoothly
+                    wheelSpinDeg = (wheelSpinDeg + signedVehicleSpeed * 115f * dt) % 360f
+
+                    // Dynamic realistic bank roll & suspension pitch modulated by waves & wind
                     val spdRatio = (abs(signedVehicleSpeed) / maxSpeed.coerceAtLeast(1f)).coerceIn(0f, 1.25f)
+                    val waveScale = weatherFx.waveAmpMul
                     val targetRoll = when {
-                        activeVehicle.isAircraft -> -smoothSteerNorm * (9f + 11f * spdRatio) + sin(s.simTimeSec * 1.4f) * 1.1f
-                        isBoatOnly -> -smoothSteerNorm * 6.5f * spdRatio + sin(s.simTimeSec * 2.1f) * 2.4f
+                        activeVehicle.isAircraft -> -smoothSteerNorm * (9f + 11f * spdRatio) + sin(s.simTimeSec * 1.4f) * (0.9f + weatherFx.windStrength * 0.7f)
+                        isBoatOnly -> -smoothSteerNorm * 6.5f * spdRatio + sin(s.simTimeSec * 2.1f) * (2.2f * waveScale)
                         activeVehicle.styleTag in setOf("BIKE", "SCOOTER", "MOTO") -> -smoothSteerNorm * 11f * spdRatio
-                        else -> smoothSteerNorm * 4.2f * spdRatio // realistic outer body roll on cornering!
+                        else -> smoothSteerNorm * 4.2f * spdRatio
                     }
                     val climbDelta = ((activeVehicle.flightAltitude + s.flightAltitudeAdjust) - floorY).coerceIn(-6f, 6f)
                     val targetPitch = when {
-                        activeVehicle.isAircraft -> (climbDelta * 1.8f + accelBias * 0.35f + sin(s.simTimeSec * 1.9f) * 0.7f).coerceIn(-12f, 12f)
-                        isBoatOnly -> (spdRatio * 3.8f + sin(s.simTimeSec * 2.5f) * 1.2f).coerceIn(-4f, 6f)
+                        activeVehicle.isAircraft -> (climbDelta * 1.8f + accelBias * 0.35f + sin(s.simTimeSec * 1.9f) * (0.5f + weatherFx.windStrength * 0.35f)).coerceIn(-12f, 12f)
+                        isBoatOnly -> (spdRatio * 3.8f + sin(s.simTimeSec * 2.5f) * (1.2f * waveScale)).coerceIn(-6f, 8f)
                         else -> (accelBias * 0.24f).coerceIn(-4.2f, 4.2f)
                     }
                     vehicleRollDeg += (targetRoll - vehicleRollDeg) * (dt * 6.5f).coerceIn(0.08f, 0.45f)
@@ -782,7 +891,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     swayX = if (isMounted) smoothSteerNorm * 0.010f else 0f
                 }
 
-                val onSeaSurface = isWaterNavigable(px, pz) && !isArchitectureWalkable(px, pz, floorY)
+                val onSeaSurface = isWaterNavigable(px, pz) && !isArchitectureWalkable(px, pz, floorY, s.player.currentCityId)
                 val targetFloorY = if (activeVehicle.isAircraft) {
                     (activeVehicle.flightAltitude + s.flightAltitudeAdjust).coerceIn(0.45f, 36.0f)
                 } else if (isBoatOnly || (onSeaSurface && isAmphibian)) {
@@ -870,19 +979,38 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                                         "Hırsız kasada yeterince para bulamayıp kaçıyor!"
                                     }
                                 }
-                            } else {
-                                thief = thief.copy(
-                                    worldX = thief.worldX + (dx / dist) * speed * dt,
-                                    worldZ = thief.worldZ + (dz / dist) * speed * dt
-                                )
-                            }
+                                } else {
+                                    val (wx, wz) = computeThiefNextWaypoint(
+                                        phase = ThiefPhase.SNEAKING,
+                                        curX = thief.worldX,
+                                        curZ = thief.worldZ,
+                                        targetX = thief.targetX,
+                                        targetZ = thief.targetZ,
+                                        escapeX = thief.escapeX,
+                                        escapeZ = thief.escapeZ
+                                    )
+                                    val wdx = wx - thief.worldX
+                                    val wdz = wz - thief.worldZ
+                                    val wDist = hypot(wdx, wdz).coerceAtLeast(0.01f)
+                                    thief = thief.copy(
+                                        worldX = thief.worldX + (wdx / wDist) * speed * dt,
+                                        worldZ = thief.worldZ + (wdz / wDist) * speed * dt
+                                    )
+                                }
                         }
                         ThiefPhase.STEALING -> {
                             thief = thief.copy(phase = ThiefPhase.FLEEING)
                         }
                         ThiefPhase.FLEEING -> {
-                            val tx = if (thief.worldZ < 2.2f) 6.5f else thief.escapeX
-                            val tz = if (thief.worldZ < 2.2f) 5.5f else thief.escapeZ
+                            val (tx, tz) = computeThiefNextWaypoint(
+                                phase = ThiefPhase.FLEEING,
+                                curX = thief.worldX,
+                                curZ = thief.worldZ,
+                                targetX = thief.targetX,
+                                targetZ = thief.targetZ,
+                                escapeX = thief.escapeX,
+                                escapeZ = thief.escapeZ
+                            )
                             val dx = tx - thief.worldX
                             val dz = tz - thief.worldZ
                             val dist = hypot(dx, dz)
@@ -1170,6 +1298,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val zone = detectZone(px, pz, floorY, activeVehicle.isAircraft)
+                zoneAmbientTimerSec += dt
+                if (zoneAmbientTimerSec >= 9.2f) {
+                    zoneAmbientTimerSec = 0f
+                    if (s.activePanel == ActivePanel.NONE) {
+                        soundEngine.playZoneAmbientTick(zone.name, isNight)
+                    }
+                }
                 crosshairAccumulator += dt
                 val panelClosed = s.activePanel == ActivePanel.NONE
                 val nextTarget = if (panelClosed && crosshairAccumulator >= 0.12f) {
@@ -1280,6 +1415,27 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     incomingOrderTimerSec = 20f
                 }
 
+                // Periodic Dynamic Weather Transition when auto-cycle enabled
+                var nextDynamicWeather = s.dynamicWeather
+                var weatherToast: String? = null
+                if (s.perfSettings.weatherAutoCycle) {
+                    weatherCycleTimerSec += dt
+                    if (weatherCycleTimerSec >= 90f) {
+                        weatherCycleTimerSec = 0f
+                        val candidateWeather = WorldExpansionEngine.stepDynamicWeather(
+                            current = s.dynamicWeather,
+                            cityId = arrivedCity?.id ?: s.player.currentCityId,
+                            season = clockSnap.season,
+                            dayCount = s.player.dayCount,
+                            timeOfDay = s.player.timeOfDay
+                        )
+                        if (candidateWeather != s.dynamicWeather) {
+                            nextDynamicWeather = candidateWeather
+                            weatherToast = "Hava Değişti: ${candidateWeather.title} • ${candidateWeather.description}"
+                        }
+                    }
+                }
+
                 val movedAfterTheft = if (stolenPet != null) moved.filterNot { it.id == stolenPet.id } else moved
                 val discreteUiChanged =
                     nextTarget != s.crosshairTarget ||
@@ -1289,6 +1445,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         courierToast != null ||
                         vehicleToast != null ||
                         raceToast != null ||
+                        weatherToast != null ||
                         arrivedCity != null ||
                         newIncomingOrder != null ||
                         escapedNewCase != null ||
@@ -1304,7 +1461,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         speechBubble != s.ambientParrotSpeech ||
                         runBio
 
-                val hudInterval = if (isMounted || nextRace != null) 0.12f else if (hasInput || toolSwing > 0f) 0.24f else 0.45f
+                val hudInterval = if (isMounted || nextRace != null) 0.12f else if (hasInput || toolSwing > 0f) 0.22f else 0.50f
                 val emitHud = discreteUiChanged || (panelClosed && hudAccumulator >= hudInterval)
                 if (emitHud) hudAccumulator = 0f
 
@@ -1320,11 +1477,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     } else cur.escapedThiefCases
                     val arrivalCityId = arrivedCity?.id ?: cur.player.currentCityId
                     val cityChanged = arrivedCity != null
+                    val weatherChanged = nextDynamicWeather != cur.dynamicWeather
                     val sameExternalPos = !cityChanged && cur.playerX == s.playerX && cur.playerZ == s.playerZ && cur.playerFloorY == s.playerFloorY
                     val playerChanged = goldDelta != 0 ||
                         raceGold != 0 ||
                         raceXp != 0 ||
                         cityChanged ||
+                        weatherChanged ||
                         (sameExternalPos && (
                             activeVehicle != cur.player.activeVehicle ||
                                 parkedVehicleType != cur.player.parkedVehicleType ||
@@ -1338,6 +1497,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             xp = nextXpAfterRace,
                             level = (1 + nextXpAfterRace / 180).coerceAtLeast(cur.player.level),
                             currentCityId = arrivalCityId,
+                            weather = nextDynamicWeather.id,
                             activeVehicle = if (sameExternalPos || cityChanged) activeVehicle else cur.player.activeVehicle,
                             parkedVehicleType = if (sameExternalPos || cityChanged) parkedVehicleType else cur.player.parkedVehicleType,
                             parkedVehicleX = if (cityChanged) px else if (sameExternalPos) parkedVehicleX else cur.player.parkedVehicleX,
@@ -1359,6 +1519,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         vehicleSteerNorm = smoothSteerNorm,
                         vehicleRollDeg = vehicleRollDeg,
                         vehiclePitchDeg = vehiclePitchDeg,
+                        wheelSpinDeg = wheelSpinDeg,
                         toolSwingProgress = toolSwing,
                         activeZone = if (sameExternalPos || cityChanged) zone else cur.activeZone,
                         crosshairTarget = nextTarget,
@@ -1381,8 +1542,9 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         },
                         stolenCreatureStash = updatedStash,
                         ambientParrotSpeech = speechBubble,
+                        dynamicWeather = nextDynamicWeather,
                         player = updatedPlayer,
-                        toastMessage = raceToast ?: policeToast ?: courierToast ?: thiefToast ?: vehicleToast ?: cur.toastMessage,
+                        toastMessage = raceToast ?: policeToast ?: courierToast ?: thiefToast ?: vehicleToast ?: weatherToast ?: cur.toastMessage,
                         simTimeSec = cur.simTimeSec + dt
                     )
                     if (autoArrest) {
@@ -1589,6 +1751,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         dirtySave = true
                         val totalBioXp = bio.player.xp + shipmentXp
+                        val hatchedCombos = if (bio.newlyHatchedNames.isNotEmpty()) {
+                            next.discoveredCombos + bio.creatures.map {
+                                WorldExpansionEngine.comboKey(it.kind, it.speciesId, it.morphOrVariantId)
+                            }
+                        } else next.discoveredCombos
                         next = next.copy(
                             player = bio.player.copy(
                                 gold = bio.player.gold + shipmentGold,
@@ -1599,6 +1766,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             habitats = bio.habitats,
                             creatures = bio.creatures,
                             eggs = bio.eggs,
+                            discoveredCombos = hatchedCombos,
                             shopRating = rating,
                             activeCustomer = customer,
                             activeThief = spawnedThief,
@@ -1694,7 +1862,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         if (x in 34.4f..46.6f && z in -8.0f..2.6f && floorY < 6.4f) return false
         if (x in -48.6f..-36.0f && z in -8.0f..2.6f && floorY < 5.8f) return false
         if (x in 56.0f..69.0f && z in -8.0f..2.6f && floorY < 6.0f) return false
-        if (floorY < 5.8f && isLandmarkOrBranchBlocked(x, z, cityId)) return false
+        if (floorY < 5.8f && (isLandmarkOrBranchBlocked(x, z, cityId) || isBranchRoofBlocked(x, z, cityId))) return false
         val roofY = maxCityBlockRoofHeightAt(x, z)
         if (roofY > 0f && floorY < roofY + 0.6f) return false
         return true
@@ -2131,19 +2299,37 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            // Zincir Market Şube Noktaları (Merkez veya diğer şehirler)
+            // 3D Koleksiyon Eserleri (Her şehirde 20 adet)
             val curCity = liveRenderState.player.currentCityId
+            val collectedSet = liveRenderState.collectedRelics
+            for (relic in MegaContentCatalog.worldRelics) {
+                if (relic.cityId != curCity || relic.id in collectedSet) continue
+                val rx = relic.worldX - px
+                val ry = relic.worldY - py
+                val rz = relic.worldZ - pz
+                val rDist = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz)
+                if (rDist < 5.0f && (rx * dx + ry * dy + rz * dz) / rDist.coerceAtLeast(0.01f) > 0.70f) {
+                    return CrosshairTarget(
+                        kind = CrosshairHitKind.WORLD_RELIC,
+                        label = "${relic.kind.label}: ${relic.title}",
+                        subtitle = "${relic.districtHint} • +${relic.rewardGold} Altın için Dokun!",
+                        relicId = relic.id
+                    )
+                }
+            }
+
+            // Zincir Market Şube Noktaları (Dış cephe veya yürüyerek girdiğin iç tezgah!)
             for (br in CityAndChainCatalog.chainBranches) {
                 if (br.cityId != curCity) continue
                 val bx = br.worldX - px
-                val bz = br.worldZ - pz
+                val bz = (br.worldZ - 2.3f) - pz
                 val bDist = hypot(bx, bz)
-                if (bDist < 8.0f && (bx * dx + bz * dz) / bDist.coerceAtLeast(0.01f) > 0.65f) {
+                if (bDist < 8.5f && (bx * dx + bz * dz) / bDist.coerceAtLeast(0.01f) > 0.62f) {
                     val owned = liveRenderState.chainBranches.any { it.id == br.id }
                     return CrosshairTarget(
                         kind = CrosshairHitKind.CHAIN_BRANCH,
                         label = br.name,
-                        subtitle = if (owned) "Şuben açık • İşçi al & gelir topla" else "Satılık Şube/Dükkan (${br.purchasePrice} Altın) • Açmak için dokun!"
+                        subtitle = if (owned) "Şuben açık • İçeriden işçi al & gelir topla" else "Kapıdan içeri gir veya şubeyi satın al (${br.purchasePrice} Altın)!"
                     )
                 }
             }
@@ -2244,6 +2430,65 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            // 6c. Interactive Placed Sandbox Props (Fountain, Bell, Bench / Swing / Pergola)
+            for (tile in liveRenderState.tiles.values) {
+                val tx = tile.gridX.toFloat() - px
+                val tz = tile.gridY.toFloat() - pz
+                val dist = hypot(tx, tz)
+                if (dist >= 4.4f) continue
+                val dot = (tx * dx + tz * dz) / dist.coerceAtLeast(0.01f)
+                if (dot <= 0.74f) continue
+                when (tile.itemId) {
+                    "decor_fountain" -> return CrosshairTarget(
+                        kind = CrosshairHitKind.DECOR_FOUNTAIN,
+                        label = "Dilek Havuzu & Kuş Şadırvanı",
+                        subtitle = "Dilek altını at • Tüm canlılara +4 Bağ & şans bonusu!",
+                        gridX = tile.gridX,
+                        gridZ = tile.gridY
+                    )
+                    "decor_feeding_bell" -> return CrosshairTarget(
+                        kind = CrosshairHitKind.FEEDING_BELL,
+                        label = "Bahçe Besleme Çanı",
+                        subtitle = "Çanı çal • Canlıları neşelendir & +4 Bağ kazan!",
+                        gridX = tile.gridX,
+                        gridZ = tile.gridY
+                    )
+                    "decor_bench", "decor_swing", "decor_pergola" -> return CrosshairTarget(
+                        kind = CrosshairHitKind.PARK_BENCH,
+                        label = "Bahçe Dinlenme Köşesi",
+                        subtitle = "Oturup dinlen • +1 İtibar & neşe kazan",
+                        gridX = tile.gridX,
+                        gridZ = tile.gridY
+                    )
+                }
+            }
+
+            // 6d. Boulevard Neighborhood Pedestrians (greet & chat)
+            val simT = liveRenderState.simTimeSec
+            val p1Cycle = (simT * 1.12f) % 80f
+            val ped1X = if (p1Cycle < 40f) -22f + p1Cycle else 18f - (p1Cycle - 40f)
+            val p2Cycle = (simT * 0.94f + 16f) % 70f
+            val ped2X = if (p2Cycle < 35f) 43f - p2Cycle else 8f + (p2Cycle - 35f)
+            val p3Cycle = (simT * 0.88f + 9f) % 96f
+            val ped3X = if (p3Cycle < 48f) -12f + p3Cycle else 36f - (p3Cycle - 48f)
+            val pedCoords = floatArrayOf(ped1X, 3.55f, ped2X, 4.25f, ped3X, 11.8f)
+            for (pIdx in 0 until 3) {
+                val nx = pedCoords[pIdx * 2] - px
+                val nz = pedCoords[pIdx * 2 + 1] - pz
+                val nDist = hypot(nx, nz)
+                if (nDist < 4.4f && (nx * dx + nz * dz) / nDist.coerceAtLeast(0.01f) > 0.72f) {
+                    return CrosshairTarget(
+                        kind = CrosshairHitKind.FRIENDLY_NPC,
+                        label = when (pIdx) {
+                            0 -> "Mahalle Sakini Can"
+                            1 -> "Müşteri Adayı Elif"
+                            else -> "Sahil Yürüyüşçüsü Mert"
+                        },
+                        subtitle = "Selam ver & sohbet et • +8 Altın/XP kazan!"
+                    )
+                }
+            }
+
             // 7. Check Pier Boats & Water
             val dockBoatDist = hypot(px - 10.5f, pz - 25.0f)
             if (pz > 16.0f && dockBoatDist < 11.5f && dx > -0.15f) {
@@ -2261,6 +2506,20 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            // 7c. Open-Sea Coral Reef Dive Spots
+            for ((spotIdx, spot) in WorldExpansionEngine.coralDiveSpots.withIndex()) {
+                val csx = spot.first - px
+                val csz = spot.second - pz
+                val cDist = hypot(csx, csz)
+                if (cDist < 11.5f && (csx * dx + csz * dz) / cDist.coerceAtLeast(0.01f) > 0.55f) {
+                    return CrosshairTarget(
+                        kind = CrosshairHitKind.CORAL_DIVE_SPOT,
+                        label = "Mercan Resifi Dalış Noktası #${spotIdx + 1}",
+                        subtitle = "Dalışa başla • İnci, mercan & nadir deniz hazinesi topla!"
+                    )
+                }
+            }
+
             // 8. Ground raycast for Sandbox Building
             if (tool == ActiveTool.BUILD_MODE && dy < -0.05f) {
                 val t = (-py / dy).coerceIn(1.5f, 11.0f)
@@ -2272,6 +2531,31 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     subtitle = SpeciesCatalog.sandboxById(liveRenderState.selectedBuildItemId)?.name ?: "Yapı",
                     gridX = gx,
                     gridZ = gz
+                )
+            }
+        } else {
+            // Upstairs 2nd Floor Interactive Loft Furniture
+            val tvx = -5.5f - px
+            val tvy = 5.15f - py
+            val tvz = -2.1f - pz
+            val tvDist = kotlin.math.sqrt(tvx * tvx + tvy * tvy + tvz * tvz)
+            if (tvDist < 4.8f && (tvx * dx + tvy * dy + tvz * dz) / tvDist.coerceAtLeast(0.01f) > 0.72f) {
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.UPSTAIRS_TV,
+                    label = "Akıllı Loft TV",
+                    subtitle = "Dokunarak kanal değiştir (Belgesel / Kuş Şovu / Akvaryum / Haber)"
+                )
+            }
+
+            val sfx = -6.5f - px
+            val sfy = 4.55f - py
+            val sfz = -7.8f - pz
+            val sfDist = kotlin.math.sqrt(sfx * sfx + sfy * sfy + sfz * sfz)
+            if (sfDist < 4.5f && (sfx * dx + sfy * dy + sfz * dz) / sfDist.coerceAtLeast(0.01f) > 0.70f) {
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.UPSTAIRS_SOFA,
+                    label = "Loft L-Koltuk",
+                    subtitle = "Dinlen & canlılara +6 Keyif kazandır"
                 )
             }
         }
@@ -2341,6 +2625,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             CrosshairHitKind.HELIPAD -> openPanel(ActivePanel.VEHICLE_CARGO)
             CrosshairHitKind.SKY_TRAVEL_GATE -> openPanel(ActivePanel.WORLD_MAP)
             CrosshairHitKind.CHAIN_BRANCH -> openPanel(ActivePanel.STAFF_UPGRADES)
+            CrosshairHitKind.WORLD_RELIC -> target.relicId?.let { collectWorldRelic(it) }
             CrosshairHitKind.CARGO_DROP -> openDeliveryVerify()
             CrosshairHitKind.PARKED_VEHICLE -> toggleMountVehicle()
             CrosshairHitKind.CUSTOMER -> openPanel(ActivePanel.HAGGLE_COUNTER)
@@ -2352,6 +2637,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             CrosshairHitKind.PIER_WATER -> openPanel(ActivePanel.PIER_FISHING)
             CrosshairHitKind.PIER_BOAT_DOCK -> openBoatDealership()
             CrosshairHitKind.VET_CLINIC -> openPanel(ActivePanel.VET_CLINIC)
+            CrosshairHitKind.DECOR_FOUNTAIN -> tossCoinInFountain(target.gridX, target.gridZ)
+            CrosshairHitKind.PARK_BENCH -> restOnBench()
+            CrosshairHitKind.FEEDING_BELL -> ringFeedingBell(target.gridX, target.gridZ)
+            CrosshairHitKind.FRIENDLY_NPC -> greetFriendlyNpc()
+            CrosshairHitKind.UPSTAIRS_TV -> cycleUpstairsTvChannel()
+            CrosshairHitKind.UPSTAIRS_SOFA -> restOnUpstairsSofa()
+            CrosshairHitKind.CORAL_DIVE_SPOT -> openPanel(ActivePanel.CORAL_DIVE)
             CrosshairHitKind.HABITAT -> {
                 val hab = s.habitats.firstOrNull { it.id == target.habitatId }
                 if (hab != null) applyToolOnHabitat(hab)
@@ -2637,8 +2929,16 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         }
         mutateState { st ->
             val v = st.player.activeVehicle
-            val dismountOutside = v != VehicleType.NONE && isInsideSmallBuildingRoom(zone.worldX, zone.worldZ, floorY)
-            val targetFlightY = if (v.isAircraft && !dismountOutside) (v.flightAltitude + st.flightAltitudeAdjust) else floorY
+            val isOpenSea = zone == WorldZone.OPEN_SEA
+            val forcedSeaDismount = isOpenSea && v != VehicleType.NONE && !v.isWatercraft && !v.isAircraft && v.styleTag != "ATV"
+            val dismountOutside = (v != VehicleType.NONE && isInsideSmallBuildingRoom(zone.worldX, zone.worldZ, floorY)) || forcedSeaDismount
+            val targetFlightY = when {
+                isOpenSea && (v == VehicleType.NONE || forcedSeaDismount) -> -0.55f
+                v.isAircraft && !dismountOutside -> v.flightAltitude + st.flightAltitudeAdjust
+                else -> floorY
+            }
+            val safeParkX = if (forcedSeaDismount) 6.5f else zone.worldX
+            val safeParkZ = if (forcedSeaDismount) 12.2f else 4.2f
             st.copy(
                 activeZone = zone,
                 playerX = zone.worldX,
@@ -2652,10 +2952,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     st.player.copy(
                         activeVehicle = VehicleType.NONE,
                         parkedVehicleType = v,
-                        parkedVehicleX = zone.worldX,
-                        parkedVehicleZ = 4.2f
+                        parkedVehicleX = safeParkX,
+                        parkedVehicleZ = safeParkZ
                     )
-                } else st.player
+                } else st.player,
+                toastMessage = if (forcedSeaDismount) "Kara aracın iskeleye park edildi, açık denizdesin!" else st.toastMessage
             )
         }
     }
@@ -2720,6 +3021,73 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePanel() {
         mutateState { it.copy(activePanel = ActivePanel.NONE, wholesaleTargetHabitatId = null) }
+    }
+
+    fun updateCoopWorldOverlay(roomCode: String?, myUserId: String, players: List<CoopRenderPlayer>) {
+        val cur = liveRenderState
+        if (cur.coopRoomCode == roomCode && cur.coopMyUserId == myUserId && cur.coopPlayers == players) return
+        mutateState {
+            it.copy(
+                coopRoomCode = roomCode,
+                coopMyUserId = myUserId,
+                coopPlayers = players
+            )
+        }
+    }
+
+    fun teleportToCoopPlayer(
+        targetX: Float,
+        targetY: Float,
+        targetZ: Float,
+        targetCityId: String,
+        targetNickname: String
+    ) {
+        soundEngine.playUiPop()
+        val safeCity = CityAndChainCatalog.cityById(targetCityId).id
+        mutateState { st ->
+            val offsetX = targetX + 1.8f
+            val offsetZ = targetZ + 1.2f
+            st.copy(
+                player = st.player.copy(currentCityId = safeCity),
+                playerX = offsetX,
+                playerFloorY = targetY,
+                playerY = targetY + 1.64f,
+                playerZ = offsetZ,
+                activePanel = ActivePanel.NONE,
+                toastMessage = "$targetNickname oyuncusunun yanına ışınlandın!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun spendGoldForCoopGift(amount: Int, targetName: String): Boolean {
+        val cur = liveRenderState
+        if (cur.player.gold < amount && !cur.player.creativeMode) {
+            showToast("$targetName oyuncusuna hediye için $amount Altın gerekli.")
+            return false
+        }
+        if (!cur.player.creativeMode) {
+            mutateState { st ->
+                st.copy(player = st.player.copy(gold = (st.player.gold - amount).coerceAtLeast(0)))
+            }
+            dirtySave = true
+        }
+        soundEngine.playCoinChime()
+        return true
+    }
+
+    fun receiveCoopGift(amount: Int, senderName: String) {
+        if (amount <= 0) return
+        soundEngine.playCoinChime()
+        val cur = liveRenderState
+        particles.spawnBurst3D(cur.playerX, cur.playerFloorY + 1.2f, cur.playerZ, 20, Color(0xFFFFD54F), kind = 2)
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(gold = st.player.gold + amount),
+                toastMessage = "$senderName sana +$amount Altın hediye gönderdi!"
+            )
+        }
+        dirtySave = true
     }
 
     fun togglePhotoMode() {
@@ -3812,9 +4180,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     onlineRepo.requestSpeciesInfo(crate.speciesId)
                     mutateState { st ->
                         val updatedCreatures = st.creatures + newEntity.copy(id = id)
+                        val combo = WorldExpansionEngine.comboKey(newEntity.kind, newEntity.speciesId, newEntity.morphOrVariantId)
                         st.copy(
                             unboxedCrates = st.unboxedCrates.filterNot { it.id == crateId },
                             creatures = updatedCreatures,
+                            discoveredCombos = st.discoveredCombos + combo,
                             player = st.player.copy(xp = st.player.xp + 14),
                             shopRating = computeShopRating(st.habitats, updatedCreatures),
                             toastMessage = "Kutu açıldı: $name, ${hab.title} içine yerleştirildi!"
@@ -3876,9 +4246,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     onlineRepo.requestSpeciesInfo(crate.speciesId)
                     mutateState { st ->
                         val updatedCreatures = st.creatures + male.copy(id = mid) + female.copy(id = fid)
+                        val combo = WorldExpansionEngine.comboKey(crate.kind, crate.speciesId, crate.morphOrVariantId)
                         st.copy(
                             unboxedCrates = st.unboxedCrates.filterNot { it.id == crateId },
                             creatures = updatedCreatures,
+                            discoveredCombos = st.discoveredCombos + combo,
                             player = st.player.copy(xp = st.player.xp + 24),
                             shopRating = computeShopRating(st.habitats, updatedCreatures),
                             toastMessage = "Çift kutusu açıldı: ${male.name} & ${female.name} -> ${hab.title}!"
@@ -3960,7 +4332,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 val nearPier = hypot(st.playerX - 6.5f, st.playerZ - 29.0f) < 12f
                 val rawX = if (inOpenWater && nearPier) 6.5f else st.playerX
                 val rawZ = if (inOpenWater && nearPier) 28.4f else st.playerZ
-                val stepFloor = if (cur.isAircraft) 0f else if (inOpenWater && !nearPier) -0.55f else 0f
+                val stepFloor = if (inOpenWater && !nearPier) -0.55f else 0f
                 val (stepX, stepZ) = if (stepFloor == 0f &&
                     !isWalkableWithMargin(rawX, rawZ, 0f, st.habitats, margin = 0.28f, cityId = st.player.currentCityId)
                 ) {
@@ -4681,6 +5053,109 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         dirtySave = true
     }
 
+    fun tossCoinInFountain(gx: Int, gz: Int) {
+        val now = liveRenderState.simTimeSec
+        if (now - lastFountainWishSec < 12f) {
+            showToast("Havuzda az önce dilek tuttun — suyun durulmasını bekle!")
+            return
+        }
+        lastFountainWishSec = now
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(gx.toFloat(), 1.25f, gz.toFloat(), 18, Color(0xFFFFD54F), kind = 4)
+        val luckyBonus = if (((now * 10f).toInt() % 3) == 0) 35 else 15
+        mutateState { st ->
+            val p = st.player
+            val nextXp = p.xp + 15
+            st.copy(
+                creatures = st.creatures.map { it.copy(bond = (it.bond + 4f).coerceAtMost(100f)) },
+                player = p.copy(
+                    gold = p.gold + luckyBonus,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(p.level),
+                    reputation = p.reputation + 1
+                ),
+                toastMessage = "Dilek havuzu parıldadı! Tüm canlılara +4 Bağ ve +$luckyBonus Altın şans bonusu!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun restOnBench() {
+        val now = liveRenderState.simTimeSec
+        if (now - lastBenchRestSec < 12f) {
+            showToast("Zaten dinlendin ve enerjin yerinde!")
+            return
+        }
+        lastBenchRestSec = now
+        soundEngine.playUiPop()
+        mutateState { st ->
+            val p = st.player
+            val nextXp = p.xp + 12
+            st.copy(
+                player = p.copy(xp = nextXp, level = (1 + nextXp / 180).coerceAtLeast(p.level), reputation = p.reputation + 1),
+                creatures = st.creatures.map { it.copy(rest = (it.rest + 18f).coerceAtMost(100f), funScore = (it.funScore + 8f).coerceAtMost(100f)) },
+                toastMessage = "Bahçe köşesinde nefeslendin! +1 İtibar ve canlılara +8 Keyif!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun ringFeedingBell(gx: Int, gz: Int) {
+        val now = liveRenderState.simTimeSec
+        if (now - lastBellRingSec < 10f) {
+            showToast("Besleme çanı hâlâ çınlıyor!")
+            return
+        }
+        lastBellRingSec = now
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(gx.toFloat(), 1.65f, gz.toFloat(), 16, Color(0xFFFF8A65), kind = 3)
+        mutateState { st ->
+            val p = st.player
+            val nextXp = p.xp + 14
+            st.copy(
+                player = p.copy(xp = nextXp, level = (1 + nextXp / 180).coerceAtLeast(p.level)),
+                creatures = st.creatures.map {
+                    it.copy(
+                        funScore = (it.funScore + 10f).coerceAtMost(100f),
+                        bond = (it.bond + 4f).coerceAtMost(100f)
+                    )
+                },
+                toastMessage = "Çan çaldı! Tüm kuşlar ve balıklar sevinçle +4 Bağ kazandı!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun greetFriendlyNpc() {
+        val now = liveRenderState.simTimeSec
+        if (now - lastNpcGreetSec < 14f) {
+            showToast("Komşular dükkânını zaten çok beğeniyor!")
+            return
+        }
+        lastNpcGreetSec = now
+        soundEngine.playUiPop()
+        val quotes = listOf(
+            "Vitrinin ışıl ışıl parlıyor, kuş sesleri sokağa neşe katıyor!",
+            "Akvaryum bitkilerin harika görünüyor, arkadaşlarıma da tavsiye ettim!",
+            "Yeni nadir türlerin şehrin gözdesi oldu, iyi iş çıkarıyorsun!",
+            "Dükkân bahçen çok huzurlu, hafta sonu alışverişe uğrayacağım!"
+        )
+        val msg = quotes[((now * 7f).toInt().coerceAtLeast(0)) % quotes.size]
+        mutateState { st ->
+            val p = st.player
+            val nextXp = p.xp + 12
+            st.copy(
+                player = p.copy(
+                    gold = p.gold + 10,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(p.level)
+                ),
+                toastMessage = "Komşu: \"$msg\" (+10 Altın & +12 XP)"
+            )
+        }
+        dirtySave = true
+    }
+
     fun rewardMiniGame(title: String, goldEarned: Int, xpEarned: Int) {
         soundEngine.playCoinChime()
         mutateState { st ->
@@ -4692,6 +5167,100 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     level = (1 + newXp / 180).coerceAtLeast(st.player.level)
                 ),
                 toastMessage = "$title tamamlandı! +$goldEarned Altın, +$xpEarned XP"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun cycleUpstairsTvChannel() {
+        soundEngine.playUiPop()
+        val channels = listOf(
+            "Kanal 1: Tropikal Mercan Belgeseli",
+            "Kanal 2: Amazon Papağanları Şovu",
+            "Kanal 3: Akvaryum Kurulum Rehberi",
+            "Kanal 4: Şehir Haberleri & Hava"
+        )
+        mutateState { st ->
+            val nextCh = (st.upstairsTvChannel + 1) % channels.size
+            st.copy(
+                upstairsTvChannel = nextCh,
+                toastMessage = "Loft TV: ${channels[nextCh]}"
+            )
+        }
+    }
+
+    fun restOnUpstairsSofa() {
+        val now = liveRenderState.simTimeSec
+        if (now - lastSofaRestSec < 12f) {
+            showToast("Az önce dinlendin — enerjin yerinde!")
+            return
+        }
+        lastSofaRestSec = now
+        soundEngine.playUiPop()
+        particles.spawnBurst3D(-6.2f, 4.9f, -6.5f, 12, Color(0xFFFFD54F), kind = 3)
+        mutateState { st ->
+            val nextXp = st.player.xp + 12
+            st.copy(
+                player = st.player.copy(
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 1
+                ),
+                creatures = st.creatures.map {
+                    it.copy(
+                        rest = (it.rest + 15f).coerceAtMost(100f),
+                        funScore = (it.funScore + 6f).coerceAtMost(100f)
+                    )
+                },
+                toastMessage = "Üst katta koltukta dinlendin! +1 İtibar & canlılara +6 Keyif!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun rewardCoralDive(pearls: Int, goldEarned: Int, xpEarned: Int) {
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(liveRenderState.playerX, 0.8f, liveRenderState.playerZ, 18, Color(0xFF4DD0E1), kind = 2)
+        mutateState { st ->
+            val newXp = st.player.xp + xpEarned
+            st.copy(
+                player = st.player.copy(
+                    gold = st.player.gold + goldEarned,
+                    xp = newXp,
+                    level = (1 + newXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 1
+                ),
+                toastMessage = "Mercan Dalışı tamamlandı! $pearls inci toplandı • +$goldEarned Altın, +$xpEarned XP!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun rewardBirdShow(creatureId: Long?, stageTitle: String, score: Int, goldEarned: Int, xpEarned: Int) {
+        soundEngine.playBirdChirp(2320f)
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val newXp = st.player.xp + xpEarned
+            val updatedCreatures = if (creatureId != null) {
+                st.creatures.map {
+                    if (it.id == creatureId) {
+                        it.copy(
+                            bond = (it.bond + 6f).coerceAtMost(100f),
+                            funScore = (it.funScore + 15f).coerceAtMost(100f),
+                            careScore = (it.careScore + 4f).coerceAtMost(100f)
+                        )
+                    } else it
+                }
+            } else st.creatures
+            st.copy(
+                creatures = updatedCreatures,
+                player = st.player.copy(
+                    gold = st.player.gold + goldEarned,
+                    xp = newXp,
+                    level = (1 + newXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 2
+                ),
+                toastMessage = "$stageTitle (Skor: $score) alkış topladı! +$goldEarned Altın, +2 İtibar!"
             )
         }
         dirtySave = true
@@ -5441,6 +6010,342 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         dirtySave = true
     }
 
+    fun setBranchTheme(branchId: String, themeName: String) {
+        val def = CityAndChainCatalog.branchById(branchId) ?: return
+        soundEngine.playUiPop()
+        mutateState { st ->
+            val updated = st.chainBranches.map {
+                if (it.id == branchId) it.copy(interiorTheme = themeName) else it
+            }
+            st.copy(
+                chainBranches = updated,
+                toastMessage = "${def.name} iç dekorasyonu '$themeName' temasına güncellendi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    // ============================================================
+    // GRAPHICS / PERFORMANCE SETTINGS, WEATHER, RELICS, CONTESTS, AUCTION & RIVALS
+    // ============================================================
+
+    fun updatePerfSettings(transform: (PerfControlSettings) -> PerfControlSettings) {
+        mutateState { st ->
+            val updated = transform(st.perfSettings).let { ps ->
+                ps.copy(
+                    targetFps = TargetFpsOption.fromInt(ps.targetFps).fps,
+                    drawDistanceMul = ps.drawDistanceMul.coerceIn(0.6f, 1.5f),
+                    steerSensitivity = ps.steerSensitivity.coerceIn(0.5f, 2.0f)
+                )
+            }
+            st.copy(
+                perfSettings = updated,
+                player = st.player.copy(
+                    graphicsPreset = updated.graphicsPreset.id,
+                    targetFps = updated.targetFps,
+                    drawDistanceMul = updated.drawDistanceMul,
+                    steerSensitivity = updated.steerSensitivity,
+                    tiltSteering = updated.tiltSteering,
+                    weatherAutoCycle = updated.weatherAutoCycle
+                )
+            )
+        }
+        dirtySave = true
+    }
+
+    fun setManualWeather(weather: DynamicWeatherType) {
+        soundEngine.playUiPop()
+        weatherCycleTimerSec = 0f
+        mutateState { st ->
+            val nextPerf = st.perfSettings.copy(weatherAutoCycle = false)
+            st.copy(
+                dynamicWeather = weather,
+                perfSettings = nextPerf,
+                player = st.player.copy(
+                    weather = weather.id,
+                    weatherAutoCycle = false
+                ),
+                toastMessage = "Hava Durumu: ${weather.title} • ${weather.description}"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun toggleWeatherAutoCycle() {
+        soundEngine.playUiPop()
+        mutateState { st ->
+            val nextAuto = !st.perfSettings.weatherAutoCycle
+            st.copy(
+                perfSettings = st.perfSettings.copy(weatherAutoCycle = nextAuto),
+                player = st.player.copy(weatherAutoCycle = nextAuto),
+                toastMessage = if (nextAuto) "Otomatik Mevsimsel Hava Döngüsü AÇILDI." else "Manuel Hava Kontrolü Açık."
+            )
+        }
+        dirtySave = true
+    }
+
+    fun collectWorldRelic(relicId: String) {
+        val s = liveRenderState
+        val relic = MegaContentCatalog.worldRelics.firstOrNull { it.id == relicId } ?: return
+        if (relicId in s.collectedRelics) {
+            showToast("${relic.title} zaten müzene eklendi!")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(relic.worldX, relic.worldY + 0.4f, relic.worldZ, 22, relic.kind.color, kind = 4)
+        mutateState { st ->
+            val nextXp = st.player.xp + relic.xpReward
+            val nextCollected = st.collectedRelics + relic.id
+            st.copy(
+                collectedRelics = nextCollected,
+                player = st.player.copy(
+                    gold = st.player.gold + relic.rewardGold,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 2
+                ),
+                toastMessage = "ESER BULUNDU (${nextCollected.size}/${MegaContentCatalog.worldRelics.size}): ${relic.title}! +${relic.rewardGold} Altın!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun enterContest(divisionId: String, creatureId: Long) {
+        val s = liveRenderState
+        val division = MegaContentCatalog.contestDivisions.firstOrNull { it.id == divisionId } ?: return
+        val creature = s.creatures.firstOrNull { it.id == creatureId } ?: return
+        if (creature.kind != division.kind) {
+            showToast("Bu kategori yalnızca ${if (division.kind == CreatureKind.BIRD) "Kuşlar" else "Balıklar"} içindir!")
+            return
+        }
+        if (s.player.level < division.minLevel && !s.player.creativeMode) {
+            showToast("${division.title} için Seviye ${division.minLevel} gerekiyor!")
+            return
+        }
+        if (s.player.gold < division.entryFee && !s.player.creativeMode) {
+            showToast("Katılım ücreti için ${division.entryFee} Altın gerekiyor!")
+            return
+        }
+        val res = WorldExpansionEngine.evaluateContest(division, creature, s.shopRating)
+        if (res.placement <= 2) soundEngine.playCoinChime() else soundEngine.playUiPop()
+        mutateState { st ->
+            val fee = if (st.player.creativeMode) 0 else division.entryFee
+            val nextGold = (st.player.gold - fee + res.rewardGold).coerceAtLeast(0)
+            val xpGain = (5 - res.placement) * 18
+            val nextXp = st.player.xp + xpGain
+            val newTrophies = if (res.trophyUnlocked != null) st.earnedTrophies + res.trophyUnlocked else st.earnedTrophies
+            val isWin = res.placement == 1
+            st.copy(
+                earnedTrophies = newTrophies,
+                lastContestResult = res,
+                player = st.player.copy(
+                    gold = nextGold,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + if (isWin) 5 else 1,
+                    contestWins = st.player.contestWins + if (isWin) 1 else 0,
+                    bestContestScore = maxOf(st.player.bestContestScore, res.score)
+                ),
+                toastMessage = if (isWin) {
+                    "1. OLDU! ${creature.name} kupayı ve +${res.rewardGold} Altın ödülü kazandı!"
+                } else {
+                    "${res.placement}. Sıra (${res.score} Puan) • +${res.rewardGold} Altın"
+                }
+            )
+        }
+        dirtySave = true
+    }
+
+    fun refreshAuctionLots() {
+        val s = liveRenderState
+        soundEngine.playUiPop()
+        val seedDay = s.player.dayCount + (s.simTimeSec.toInt() / 10) + 1
+        val lots = MegaContentCatalog.generateDailyAuctionLots(seedDay)
+        mutateState { st ->
+            st.copy(
+                auctionLots = lots,
+                toastMessage = "Dünya Açık Artırma Salonuna 6 yeni nadir ilan eklendi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun bidAuctionLot(lotId: String) {
+        val s = liveRenderState
+        val lot = s.auctionLots.firstOrNull { it.id == lotId } ?: return
+        if (lot.isPlayerListing) {
+            showToast("Kendi ilanına teklif veremezsin!")
+            return
+        }
+        val bidStep = (lot.currentBid * 0.14f).roundToInt().coerceAtLeast(35)
+        val nextBid = lot.currentBid + bidStep
+        if (s.player.gold < nextBid && !s.player.creativeMode) {
+            showToast("Teklif için $nextBid Altın gerekiyor!")
+            return
+        }
+        val winsImmediately = nextBid >= (lot.buyoutPrice * 0.90f).roundToInt() || Random.nextFloat() < 0.42f
+        if (winsImmediately) {
+            acquireAuctionCreature(lot, paidPrice = nextBid)
+        } else {
+            soundEngine.playUiPop()
+            val rivalRaise = nextBid + (bidStep / 2).coerceAtLeast(20)
+            mutateState { st ->
+                val updated = st.auctionLots.map {
+                    if (it.id == lotId) it.copy(currentBid = rivalRaise.coerceAtMost(it.buyoutPrice)) else it
+                }
+                st.copy(
+                    auctionLots = updated,
+                    toastMessage = "Teklif verdin ($nextBid), rakip koleksiyoner $rivalRaise Altına yükseltti!"
+                )
+            }
+            dirtySave = true
+        }
+    }
+
+    fun buyoutAuctionLot(lotId: String) {
+        val lot = liveRenderState.auctionLots.firstOrNull { it.id == lotId } ?: return
+        if (lot.isPlayerListing) return
+        acquireAuctionCreature(lot, paidPrice = lot.buyoutPrice)
+    }
+
+    private fun acquireAuctionCreature(lot: AuctionLot, paidPrice: Int) {
+        val s = liveRenderState
+        if (s.player.gold < paidPrice && !s.player.creativeMode) {
+            showToast("Satın almak için $paidPrice Altın gerekiyor!")
+            return
+        }
+        val targetHab = s.habitats.firstOrNull { hab ->
+            hab.type.isAquatic == (lot.kind == CreatureKind.FISH) &&
+                s.creatures.count { it.habitatId == hab.id } < hab.type.capacity
+        }
+        if (targetHab == null) {
+            showToast("Açık Artırma canlısını yerleştirmek için boş bir ${if (lot.kind == CreatureKind.BIRD) "kafes" else "akvaryum"} açmalısın!")
+            return
+        }
+        val entity = CreatureEntity(
+            habitatId = targetHab.id,
+            kind = lot.kind,
+            speciesId = lot.speciesId,
+            morphOrVariantId = lot.morphOrVariantId,
+            carrierGeneId = lot.morphOrVariantId,
+            name = lot.petName,
+            ringCode = if (lot.kind == CreatureKind.BIRD) "AUC-${Random.nextInt(100, 999)}" else "",
+            sex = if (Random.nextBoolean()) Sex.MALE else Sex.FEMALE,
+            personality = BirdPersonality.entries.random(),
+            bond = lot.bondLevel.toFloat(),
+            isOnSale = false,
+            salePrice = (paidPrice * 1.35f).roundToInt(),
+            isFreeFlying = targetHab.type == HabitatType.AVIARY_GARDEN || targetHab.type == HabitatType.AVIARY_INDOOR,
+            posX = 0.35f + Random.nextFloat() * 0.3f,
+            posY = 0.35f + Random.nextFloat() * 0.3f
+        )
+        soundEngine.playCoinChime()
+        viewModelScope.launch(Dispatchers.IO) {
+            val newId = repo.creatureDao.upsert(entity)
+            val combo = WorldExpansionEngine.comboKey(entity.kind, entity.speciesId, entity.morphOrVariantId)
+            mutateState { st ->
+                val actualCost = if (st.player.creativeMode) 0 else paidPrice
+                val nextXp = st.player.xp + 36
+                st.copy(
+                    creatures = st.creatures + entity.copy(id = newId),
+                    auctionLots = st.auctionLots.filterNot { it.id == lot.id },
+                    discoveredCombos = st.discoveredCombos + combo,
+                    player = st.player.copy(
+                        gold = (st.player.gold - actualCost).coerceAtLeast(0),
+                        xp = nextXp,
+                        level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                        reputation = st.player.reputation + 4
+                    ),
+                    toastMessage = "MÜZAYEDE KAZANILDI! ${lot.petName} -> ${targetHab.title} içine yerleşti!"
+                )
+            }
+            dirtySave = true
+        }
+    }
+
+    fun listCreatureOnAuction(creatureId: Long) {
+        val s = liveRenderState
+        val cr = s.creatures.firstOrNull { it.id == creatureId } ?: return
+        val salePayout = (cr.salePrice * 1.45f + cr.bond * 3.5f).roundToInt().coerceAtLeast(120)
+        soundEngine.playCoinChime()
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.creatureDao.deleteById(creatureId)
+            mutateState { st ->
+                val updated = st.creatures.filterNot { it.id == creatureId }
+                val nextXp = st.player.xp + 28
+                st.copy(
+                    creatures = updated,
+                    shopRating = computeShopRating(st.habitats, updated),
+                    player = st.player.copy(
+                        gold = st.player.gold + salePayout,
+                        xp = nextXp,
+                        level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                        reputation = st.player.reputation + 2
+                    ),
+                    toastMessage = "İHALE SATIŞI: ${cr.name} Dünya Açık Artırmasında $salePayout Altına satıldı!"
+                )
+            }
+            dirtySave = true
+        }
+    }
+
+    fun buyRivalSignaturePet(rivalId: String) {
+        val s = liveRenderState
+        val rival = MegaContentCatalog.rivalTycoons.firstOrNull { it.id == rivalId } ?: return
+        if (s.player.gold < rival.signaturePrice && !s.player.creativeMode) {
+            showToast("${rival.name} özel soyu için ${rival.signaturePrice} Altın gerekiyor!")
+            return
+        }
+        val targetHab = s.habitats.firstOrNull { hab ->
+            hab.type.isAquatic == (rival.specialtyKind == CreatureKind.FISH) &&
+                s.creatures.count { it.habitatId == hab.id } < hab.type.capacity
+        }
+        if (targetHab == null) {
+            showToast("Özel canlı için boş ${if (rival.specialtyKind == CreatureKind.BIRD) "kafes" else "akvaryum"} gerekiyor!")
+            return
+        }
+        val pet = CreatureEntity(
+            habitatId = targetHab.id,
+            kind = rival.specialtyKind,
+            speciesId = rival.signatureSpeciesId,
+            morphOrVariantId = rival.signatureVariantId,
+            carrierGeneId = rival.signatureVariantId,
+            name = "${rival.name.substringAfter(" ")} Özel Soyu",
+            ringCode = if (rival.specialtyKind == CreatureKind.BIRD) "VIP-${Random.nextInt(100, 999)}" else "",
+            sex = if (Random.nextBoolean()) Sex.MALE else Sex.FEMALE,
+            personality = BirdPersonality.TALKATIVE,
+            bond = 65f,
+            careScore = 96f,
+            health = 100f,
+            isOnSale = false,
+            salePrice = (rival.signaturePrice * 1.4f).roundToInt(),
+            isFreeFlying = targetHab.type == HabitatType.AVIARY_GARDEN || targetHab.type == HabitatType.AVIARY_INDOOR,
+            posX = 0.45f,
+            posY = 0.45f
+        )
+        soundEngine.playCoinChime()
+        viewModelScope.launch(Dispatchers.IO) {
+            val id = repo.creatureDao.upsert(pet)
+            val combo = WorldExpansionEngine.comboKey(pet.kind, pet.speciesId, pet.morphOrVariantId)
+            mutateState { st ->
+                val cost = if (st.player.creativeMode) 0 else rival.signaturePrice
+                val nextXp = st.player.xp + 45
+                st.copy(
+                    creatures = st.creatures + pet.copy(id = id),
+                    discoveredCombos = st.discoveredCombos + combo,
+                    player = st.player.copy(
+                        gold = (st.player.gold - cost).coerceAtLeast(0),
+                        xp = nextXp,
+                        level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                        reputation = st.player.reputation + 5
+                    ),
+                    toastMessage = "${rival.name} dükkanından özel soy alındı -> ${targetHab.title}!"
+                )
+            }
+            dirtySave = true
+        }
+    }
+
     fun checkForAppUpdate(manual: Boolean = true) {
         val currentStatus = _updateState.value.status
         if (currentStatus == AppUpdateStatus.DOWNLOADING || currentStatus == AppUpdateStatus.CHECKING) {
@@ -5585,6 +6490,38 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         private val THIEF_NAMES = listOf("Kurnaz Tilki", "Gölge Maske", "Hızlı Cepçi", "Kafes Hırsızı")
         private val POLICE_OFFICERS = listOf("Komiser Kaya", "Memur Demir", "Müfettiş Aras")
         private val AUCTION_BUYERS = listOf("Dubai Koleksiyoneri", "Tokyo Koi Vakfı", "Londra Kuş Derneği", "VIP Milyoner")
+
+        /**
+         * Routes thieves through the open ground-floor shop doorway (X=6.5, Z=2.0) whenever crossing
+         * between interior and exterior boulevard so they never clip through solid front walls.
+         */
+        fun computeThiefNextWaypoint(
+            phase: ThiefPhase,
+            curX: Float,
+            curZ: Float,
+            targetX: Float,
+            targetZ: Float,
+            escapeX: Float,
+            escapeZ: Float
+        ): Pair<Float, Float> {
+            return when (phase) {
+                ThiefPhase.SNEAKING -> {
+                    val crossingWall = (curZ > 2.25f && targetZ < 1.85f) || (curZ < 1.85f && targetZ > 2.25f)
+                    if (crossingWall && abs(curX - 6.5f) > 1.35f) {
+                        6.5f to (if (curZ > 2.0f) 1.75f else 2.25f)
+                    } else {
+                        targetX to targetZ
+                    }
+                }
+                ThiefPhase.FLEEING, ThiefPhase.STEALING -> {
+                    if (curZ < 2.2f) {
+                        if (abs(curX - 6.5f) > 1.35f) 6.5f to 2.25f else 6.5f to 5.5f
+                    } else {
+                        escapeX to escapeZ
+                    }
+                }
+            }
+        }
 
         /**
          * All solid building AABBs [minX, maxX, minZ, maxZ, ...] across the 600m x 340m Mega Metropolis,
@@ -5749,11 +6686,26 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         fun isLandmarkOrBranchBlocked(x: Float, z: Float, cityId: String): Boolean {
             // Bank Vault Stone Building (-32.0, -2.2)
             if (x in -35.2f..-28.8f && z in -4.1f..0.4f) return true
-            // Active city's Chain Market branch storefronts
+            // Physically Walk-In Chain Market branches: open doorway & walkable interior, solid walls & interior counter
+            for (br in CityAndChainCatalog.chainBranches) {
+                if (br.cityId == cityId) {
+                    val leftWall = x in (br.worldX - 3.05f)..(br.worldX - 2.55f) && z in (br.worldZ - 4.45f)..(br.worldZ + 0.15f)
+                    val rightWall = x in (br.worldX + 2.55f)..(br.worldX + 3.05f) && z in (br.worldZ - 4.45f)..(br.worldZ + 0.15f)
+                    val backWall = x in (br.worldX - 3.05f)..(br.worldX + 3.05f) && z in (br.worldZ - 4.45f)..(br.worldZ - 3.95f)
+                    val frontWing = z in (br.worldZ - 0.55f)..(br.worldZ + 0.15f) &&
+                        ((x in (br.worldX - 3.05f)..(br.worldX - 1.05f)) || (x in (br.worldX + 1.05f)..(br.worldX + 3.05f)))
+                    val innerCounter = x in (br.worldX - 1.35f)..(br.worldX + 1.35f) && z in (br.worldZ - 3.55f)..(br.worldZ - 2.75f)
+                    if (leftWall || rightWall || backWall || frontWing || innerCounter) return true
+                }
+            }
+            return false
+        }
+
+        fun isBranchRoofBlocked(x: Float, z: Float, cityId: String): Boolean {
             for (br in CityAndChainCatalog.chainBranches) {
                 if (br.cityId == cityId &&
-                    x in (br.worldX - 2.90f)..(br.worldX + 2.90f) &&
-                    z in (br.worldZ - 4.40f)..(br.worldZ + 0.05f)
+                    x in (br.worldX - 3.05f)..(br.worldX + 3.05f) &&
+                    z in (br.worldZ - 4.45f)..(br.worldZ + 0.15f)
                 ) {
                     return true
                 }

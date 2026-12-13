@@ -642,7 +642,8 @@ data class ChainBranchState(
     val id: String,
     val level: Int = 1,
     val workers: Map<BranchWorkerRole, Int> = emptyMap(),
-    val totalEarnedGold: Int = 0
+    val totalEarnedGold: Int = 0,
+    val interiorTheme: String = "Klasik"
 ) {
     val totalWorkerCount: Int
         get() = workers.values.sum()

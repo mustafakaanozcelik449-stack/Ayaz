@@ -50,12 +50,15 @@ import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.rounded.DirectionsBoat
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Games
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalPolice
@@ -79,6 +82,8 @@ import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Videocam
@@ -116,6 +121,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.game.coop.CoopRenderPlayer
 import com.example.game.data.HabitatEntity
 import com.example.game.engine.ActivePanel
 import com.example.game.engine.CrosshairHitKind
@@ -271,15 +277,23 @@ fun WorldHudOverlay(
                     isNight = isNight,
                     tempC = tempC,
                     seasonTitle = turkeyInfo.season.title,
+                    weatherTitle = state.dynamicWeather.title,
                     cityName = currentCityName,
                     shopOpen = state.player.shopOpen,
                     activeZone = state.activeZone,
                     showZoneMenu = showZoneMenu,
                     onToggleShopOpen = onToggleShopOpen,
-                    onToggleZoneMenu = onToggleZoneMenu
+                    onToggleZoneMenu = onToggleZoneMenu,
+                    onOpenSettings = { vm.openPanel(ActivePanel.SETTINGS_PERFORMANCE) }
                 )
 
                 val codeWaiting = state.activeCourier?.phase == CourierPhase.WAITING_CODE || state.unboxedCrates.any { it.needsCourierCode }
+                val coopPeersInCity = remember(state.coopPlayers, state.coopMyUserId, state.player.currentCityId) {
+                    state.coopPlayers.filter { it.userId != state.coopMyUserId && it.cityId == state.player.currentCityId }
+                }
+                val coopTotalInRoom = remember(state.coopPlayers, state.coopMyUserId) {
+                    state.coopPlayers.count { it.userId != state.coopMyUserId }
+                }
                 TopActionPillsRow(
                     codeWaiting = codeWaiting,
                     unboxedCratesCount = state.unboxedCrates.size,
@@ -292,6 +306,8 @@ fun WorldHudOverlay(
                     urgentCareCount = state.urgentCareCount,
                     pendingCrateRewards = state.pendingCrateRewards,
                     hasTaxBadge = state.player.taxOverdueDays >= 1 || state.player.policeFineDue > 0,
+                    coopRoomCode = state.coopRoomCode,
+                    coopRemoteCount = coopTotalInRoom,
                     showMoreMenu = showMoreMenu,
                     readyQuestCount = readyQuestCount,
                     onCloseMenus = onCloseTopMenus,
@@ -302,6 +318,9 @@ fun WorldHudOverlay(
 
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val activeContract = state.activeCargoContract
+                val coopPeersForCompass = remember(state.coopPlayers, state.coopMyUserId, state.player.currentCityId) {
+                    state.coopPlayers.filter { it.userId != state.coopMyUserId && it.cityId == state.player.currentCityId }
+                }
                 CompassStrip(
                     yawDeg = state.yawDeg,
                     playerX = state.playerX,
@@ -314,7 +333,8 @@ fun WorldHudOverlay(
                     cargoZ = activeContract?.targetZ,
                     waypointX = state.mapWaypointX,
                     waypointZ = state.mapWaypointZ,
-                    policeStationAlert = hasCapturedPoliceReward
+                    policeStationAlert = hasCapturedPoliceReward,
+                    coopPeers = coopPeersForCompass
                 )
             }
 
@@ -333,6 +353,7 @@ fun WorldHudOverlay(
                 policeActionCount = policeActionCount,
                 vetAlertCount = state.vetAlertCount,
                 readyQuestCount = readyQuestCount,
+                coopRoomCode = state.coopRoomCode,
                 creativeMode = state.player.creativeMode,
                 soundEnabled = state.player.soundEnabled,
                 onCloseMenu = onCloseMoreMenu,
@@ -349,6 +370,10 @@ fun WorldHudOverlay(
             val courierExpectedCode = if (activeCour != null && activeCour.phase == CourierPhase.WAITING_CODE) activeCour.expectedCode else ""
             val activePol = state.activePolice
             val overdueTaxTotal = state.player.taxDue + state.player.policeFineDue
+            val activePeerEmote = remember(state.coopPlayers, state.coopMyUserId) {
+                state.coopPlayers.firstOrNull { it.userId != state.coopMyUserId && it.emoteText.isNotBlank() }
+                    ?.let { "${it.nickname}: ${it.emoteText}" }
+            }
 
             ActiveBannersRow(
                 incomingOrderAlert = state.incomingOrderAlert,
@@ -370,6 +395,7 @@ fun WorldHudOverlay(
                 showTaxWarning = activePol == null && overdueTaxTotal > 0 && (state.player.taxOverdueDays >= 1 || state.player.policeFineDue > 0),
                 activeThief = state.activeThief,
                 ambientParrotText = state.ambientParrotSpeech?.second,
+                coopEmoteBanner = activePeerEmote,
                 toastMessage = state.toastMessage,
                 vm = vm
             )
@@ -560,17 +586,19 @@ private fun TopLeftTelemetryRow(
     isNight: Boolean,
     tempC: Int?,
     seasonTitle: String,
+    weatherTitle: String,
     cityName: String,
     shopOpen: Boolean,
     activeZone: WorldZone,
     showZoneMenu: Boolean,
     onToggleShopOpen: () -> Unit,
-    onToggleZoneMenu: () -> Unit
+    onToggleZoneMenu: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val ratingText = remember(shopRating) { String.format("★%.1f", shopRating) }
-    val clockStr = remember(dayCount, totalMinutes, tempC, seasonTitle, cityName) {
-        val tempSuffix = if (tempC != null) " • ${tempC}°C" else ""
-        String.format("G%d • TR %02d:%02d (%s)%s • %s", dayCount, (totalMinutes / 60) % 24, totalMinutes % 60, seasonTitle, tempSuffix, cityName)
+    val clockStr = remember(dayCount, totalMinutes, tempC, seasonTitle, weatherTitle, cityName) {
+        val tempSuffix = if (tempC != null) " ${tempC}°C" else ""
+        String.format("G%d • %02d:%02d • %s%s • %s", dayCount, (totalMinutes / 60) % 24, totalMinutes % 60, weatherTitle, tempSuffix, cityName)
     }
 
     Row(
@@ -580,7 +608,10 @@ private fun TopLeftTelemetryRow(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = HudGlassBg,
-            modifier = Modifier.border(1.dp, HudGlassBorder, RoundedCornerShape(16.dp))
+            modifier = Modifier
+                .border(1.dp, HudGlassBorder, RoundedCornerShape(16.dp))
+                .clickable(onClick = onOpenSettings)
+                .testTag("hud_telemetry_weather_pill")
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -658,6 +689,8 @@ private fun TopActionPillsRow(
     urgentCareCount: Int,
     pendingCrateRewards: Int,
     hasTaxBadge: Boolean,
+    coopRoomCode: String?,
+    coopRemoteCount: Int,
     showMoreMenu: Boolean,
     readyQuestCount: Int,
     onCloseMenus: () -> Unit,
@@ -753,6 +786,17 @@ private fun TopActionPillsRow(
             vm.openPanel(ActivePanel.STAFF_UPGRADES)
         }
         TopActionPill(
+            icon = Icons.Rounded.Groups,
+            label = if (!coopRoomCode.isNullOrBlank()) "$coopRoomCode (${coopRemoteCount + 1})" else "Online",
+            tint = Color(0xFF00E5FF),
+            highlighted = !coopRoomCode.isNullOrBlank(),
+            badgeCount = coopRemoteCount,
+            tag = "coop_top_btn"
+        ) {
+            onCloseMenus()
+            vm.openPanel(ActivePanel.ONLINE_COOP)
+        }
+        TopActionPill(
             icon = Icons.Rounded.Biotech,
             label = "Üretim",
             tint = LeafEmerald,
@@ -831,6 +875,7 @@ private fun MoreMenuDrawer(
     policeActionCount: Int,
     vetAlertCount: Int,
     readyQuestCount: Int,
+    coopRoomCode: String?,
     creativeMode: Boolean,
     soundEnabled: Boolean,
     onCloseMenu: () -> Unit,
@@ -850,6 +895,16 @@ private fun MoreMenuDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Groups,
+                        label = if (!coopRoomCode.isNullOrBlank()) "Online: $coopRoomCode" else "Online Dünya",
+                        tint = Color(0xFF00E5FF),
+                        highlighted = !coopRoomCode.isNullOrBlank(),
+                        tag = "menu_coop_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.ONLINE_COOP)
+                    }
                     MenuDrawerChip(Icons.Rounded.Map, "Harita & Deniz", Color(0xFF00E5FF), tag = "menu_world_map_btn") {
                         onCloseMenu()
                         vm.openPanel(ActivePanel.WORLD_MAP)
@@ -905,6 +960,18 @@ private fun MoreMenuDrawer(
                     ) {
                         onCloseMenu()
                         vm.openPanel(ActivePanel.VET_CLINIC)
+                    }
+                    MenuDrawerChip(Icons.Rounded.EmojiEvents, "Yarışma & Müze", HoneyAmber, tag = "menu_contest_trophy_btn") {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.CONTEST_TROPHY)
+                    }
+                    MenuDrawerChip(Icons.Rounded.Gavel, "Müzayede & Lig", SunlitTerracotta, tag = "menu_auction_rivals_btn") {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.AUCTION_RIVALS)
+                    }
+                    MenuDrawerChip(Icons.Rounded.Tune, "Ayarlar & FPS", Color(0xFF4DD0E1), tag = "menu_perf_settings_btn") {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.SETTINGS_PERFORMANCE)
                     }
                     MenuDrawerChip(Icons.Rounded.RecordVoiceOver, "Papağan", SunlitTerracotta, tag = "parrot_btn") {
                         onCloseMenu()
@@ -987,6 +1054,7 @@ private fun ActiveBannersRow(
     showTaxWarning: Boolean,
     activeThief: ThiefProfile?,
     ambientParrotText: String?,
+    coopEmoteBanner: String?,
     toastMessage: String?,
     vm: WorldViewModel
 ) {
@@ -1316,6 +1384,27 @@ private fun ActiveBannersRow(
                     ) {
                         Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = SunlitTerracotta, modifier = Modifier.size(15.dp))
                         Text(ambientParrotText, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = coopEmoteBanner != null) {
+            if (coopEmoteBanner != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xEE083B4A),
+                    modifier = Modifier
+                        .border(1.dp, Color(0xFF00E5FF), RoundedCornerShape(14.dp))
+                        .clickable { vm.openPanel(ActivePanel.ONLINE_COOP) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(15.dp))
+                        Text(coopEmoteBanner, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1692,6 +1781,7 @@ private fun BottomRightThumbCluster(
                 CrosshairHitKind.PIER_BOAT_DOCK -> "TEKNELER"
                 CrosshairHitKind.SKY_TRAVEL_GATE -> "HARİTA"
                 CrosshairHitKind.CHAIN_BRANCH -> "ŞUBE YÖNET"
+                CrosshairHitKind.WORLD_RELIC -> "ESER TOPLA"
                 CrosshairHitKind.CARGO_DROP -> "KOD SOR"
                 CrosshairHitKind.PARKED_VEHICLE -> "ARACA BİN"
                 CrosshairHitKind.CUSTOMER -> "PAZARLIK"
@@ -1704,6 +1794,13 @@ private fun BottomRightThumbCluster(
                 CrosshairHitKind.TEA_GAZEBO -> "ÇAY İÇ"
                 CrosshairHitKind.BED -> "UYU"
                 CrosshairHitKind.VET_CLINIC -> "KLİNİK"
+                CrosshairHitKind.DECOR_FOUNTAIN -> "DİLEK AT"
+                CrosshairHitKind.PARK_BENCH -> "DİNLEN"
+                CrosshairHitKind.FEEDING_BELL -> "ÇAN ÇAL"
+                CrosshairHitKind.FRIENDLY_NPC -> "SELAM VER"
+                CrosshairHitKind.UPSTAIRS_TV -> "KANAL"
+                CrosshairHitKind.UPSTAIRS_SOFA -> "DİNLEN"
+                CrosshairHitKind.CORAL_DIVE_SPOT -> "DALIŞ YAP"
                 CrosshairHitKind.NONE -> if (activeTool == ActiveTool.BUILD_MODE) "İNŞA ET" else "ETKİLEŞ"
             }
             val isUrgent = hit.kind == CrosshairHitKind.THIEF || hasActiveThief
@@ -1742,8 +1839,13 @@ private fun BottomRightThumbCluster(
                             hit.kind == CrosshairHitKind.BANK_VAULT -> Icons.Rounded.AccountBalance
                             hit.kind == CrosshairHitKind.TRADE_PORT -> Icons.Rounded.Public
                             hit.kind == CrosshairHitKind.HELIPAD -> Icons.Rounded.Flight
-                            hit.kind == CrosshairHitKind.BED -> Icons.Rounded.NightsStay
+                            hit.kind == CrosshairHitKind.BED || hit.kind == CrosshairHitKind.UPSTAIRS_SOFA -> Icons.Rounded.NightsStay
                             hit.kind == CrosshairHitKind.VET_CLINIC -> Icons.Rounded.LocalHospital
+                            hit.kind == CrosshairHitKind.DECOR_FOUNTAIN || hit.kind == CrosshairHitKind.CORAL_DIVE_SPOT -> Icons.Rounded.WaterDrop
+                            hit.kind == CrosshairHitKind.PARK_BENCH -> Icons.Rounded.Favorite
+                            hit.kind == CrosshairHitKind.FEEDING_BELL -> Icons.Rounded.NotificationsActive
+                            hit.kind == CrosshairHitKind.FRIENDLY_NPC -> Icons.Rounded.Face
+                            hit.kind == CrosshairHitKind.UPSTAIRS_TV -> Icons.Rounded.Tv
                             else -> toolIcon(activeTool)
                         },
                         contentDescription = actionVerb,
@@ -2327,6 +2429,15 @@ private fun CompactMinimapCard(
                         )
                         drawCircle(color = Color(0xFF00E5FF), radius = 4f, center = wPt)
                     }
+                    // Remote online co-op teammates in current city (bright cyan dots)
+                    state.coopPlayers.forEach { rp ->
+                        if (rp.userId != state.coopMyUserId && rp.cityId == curCity.id) {
+                            val rPt = toLocal(rp.x, rp.z)
+                            drawCircle(color = Color.White, radius = 5.0f, center = rPt)
+                            drawCircle(color = Color(0xFF00E5FF), radius = 3.5f, center = rPt)
+                        }
+                    }
+
                     // Player indicator & FOV cone
                     val rad = Math.toRadians(state.yawDeg.toDouble())
                     val hx = sin(rad).toFloat()
@@ -2366,7 +2477,8 @@ private fun CompassStrip(
     cargoZ: Float? = null,
     waypointX: Float? = null,
     waypointZ: Float? = null,
-    policeStationAlert: Boolean = false
+    policeStationAlert: Boolean = false,
+    coopPeers: List<CoopRenderPlayer> = emptyList()
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -2463,6 +2575,19 @@ private fun CompassStrip(
                         .size(8.dp)
                         .clip(CircleShape)
                         .background(AlertCrimson)
+                        .border(1.dp, Color.White, CircleShape)
+                )
+            }
+            coopPeers.forEach { peer ->
+                val pBearing = Math.toDegrees(atan2((peer.x - playerX).toDouble(), -(peer.z - playerZ).toDouble())).toFloat()
+                val diff = normalizeCompassAngle(pBearing - yawDeg).coerceIn(-72f, 72f)
+                val xOff = (diff / 72f) * 82f
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(xOff.roundToInt(), -4) }
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF00E5FF))
                         .border(1.dp, Color.White, CircleShape)
                 )
             }

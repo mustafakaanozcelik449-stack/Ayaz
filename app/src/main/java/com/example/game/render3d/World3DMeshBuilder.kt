@@ -1938,6 +1938,88 @@ object World3DMeshBuilder {
             solid.addBox(bx + 0.72f, 0f, bz - 0.30f, bx + 0.85f, 0.42f, bz + 0.30f, 0.20f, 0.24f, 0.28f, MatId.STANDARD)
         }
 
+        // ============================================================
+        // 9. CITY-SPECIFIC 3D ARCHITECTURAL LANDMARKS (ZERO RUNTIME DRAW COST)
+        // ============================================================
+        when (cityId) {
+            "IZMIR" -> {
+                // İzmir Saat Kulesi (Monumental Aegean Clock Tower at Plaza X=22..26, Z=-18..-14)
+                plaster.addBox(21.2f, 0f, -18.8f, 26.8f, 0.7f, -13.2f, 0.96f, 0.94f, 0.88f, MatId.MASONRY)
+                tile.addBox(21.9f, 0.7f, -18.1f, 26.1f, 1.5f, -13.9f, 0.88f, 0.92f, 0.94f, MatId.TILE)
+                plaster.addBox(22.5f, 1.5f, -17.5f, 25.5f, 9.2f, -14.5f, 0.95f, 0.92f, 0.84f, MatId.MASONRY)
+                plaster.addBox(22.2f, 9.2f, -17.8f, 25.8f, 11.4f, -14.2f, 0.90f, 0.86f, 0.78f, MatId.MASONRY)
+                // Illuminated 4-sided Saat Kulesi clock dials
+                solid.addBox(23.1f, 9.5f, -14.12f, 24.9f, 11.1f, -14.02f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+                solid.addBox(23.1f, 9.5f, -17.98f, 24.9f, 11.1f, -17.88f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+                solid.addBox(22.02f, 9.5f, -16.9f, 22.12f, 11.1f, -15.1f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+                solid.addBox(25.88f, 9.5f, -16.9f, 25.98f, 11.1f, -15.1f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+                brick.addGableRoof(22.3f, 11.4f, -17.7f, 25.7f, 14.2f, -14.3f, 0.14f, 0.54f, 0.64f, MatId.MASONRY)
+                solid.addBox(23.88f, 14.2f, -16.12f, 24.12f, 15.8f, -15.88f, 0.88f, 0.74f, 0.28f, MatId.EMISSIVE)
+                // Aegean Turquoise Promenade Arches along Kordon
+                for (ax in listOf(-46f, -16f, 24f, 66f)) {
+                    plaster.addBox(ax - 1.6f, 0f, 10.7f, ax - 1.2f, 3.3f, 11.2f, 0.96f, 0.97f, 0.99f, MatId.MASONRY)
+                    plaster.addBox(ax + 1.2f, 0f, 10.7f, ax + 1.6f, 3.3f, 11.2f, 0.96f, 0.97f, 0.99f, MatId.MASONRY)
+                    solid.addBox(ax - 1.7f, 3.3f, 10.65f, ax + 1.7f, 3.8f, 11.25f, 0.16f, 0.64f, 0.76f, MatId.STANDARD)
+                }
+            }
+            "ANTALYA" -> {
+                // Hadrian's Gate style Mediterranean Triple Stone Arch (Plaza X=17..31, Z=-17.5..-14.5)
+                for (px in listOf(17.4f, 21.4f, 25.4f, 29.4f)) {
+                    brick.addBox(px, 0f, -17.4f, px + 1.4f, 5.2f, -14.6f, 0.92f, 0.82f, 0.66f, MatId.MASONRY)
+                }
+                brick.addBox(17.0f, 5.2f, -17.8f, 31.2f, 7.1f, -14.2f, 0.94f, 0.85f, 0.70f, MatId.MASONRY)
+                solid.addBox(17.2f, 7.1f, -17.6f, 31.0f, 7.5f, -14.4f, 0.86f, 0.56f, 0.22f, MatId.STANDARD)
+                // Yivli Fluted Brick Tower Spire nearby
+                brick.addBox(12.2f, 0f, -18.5f, 15.2f, 12.8f, -15.5f, 0.82f, 0.42f, 0.28f, MatId.MASONRY)
+                solid.addBox(12.0f, 12.8f, -18.7f, 15.4f, 13.4f, -15.3f, 0.14f, 0.52f, 0.58f, MatId.STANDARD)
+                brick.addGableRoof(12.4f, 13.4f, -18.3f, 15.0f, 16.4f, -15.7f, 0.14f, 0.48f, 0.56f, MatId.MASONRY)
+            }
+            "TOKYO" -> {
+                // Vermilion Japanese Torii Gates at Central Lake Park & Plaza
+                for ((tx, tz) in listOf(10f to -42f, 10f to -68f, 24f to -15.5f)) {
+                    solid.addBox(tx - 2.6f, 0f, tz - 0.35f, tx - 1.9f, 5.4f, tz + 0.35f, 0.88f, 0.16f, 0.14f, MatId.STANDARD)
+                    solid.addBox(tx + 1.9f, 0f, tz - 0.35f, tx + 2.6f, 5.4f, tz + 0.35f, 0.88f, 0.16f, 0.14f, MatId.STANDARD)
+                    solid.addBox(tx - 3.6f, 5.2f, tz - 0.55f, tx + 3.6f, 5.85f, tz + 0.55f, 0.90f, 0.18f, 0.15f, MatId.STANDARD)
+                    solid.addBox(tx - 3.9f, 5.85f, tz - 0.65f, tx + 3.9f, 6.25f, tz + 0.65f, 0.14f, 0.16f, 0.20f, MatId.STANDARD)
+                    solid.addBox(tx - 2.9f, 4.1f, tz - 0.28f, tx + 2.9f, 4.55f, tz + 0.28f, 0.88f, 0.16f, 0.14f, MatId.STANDARD)
+                    // Hanging warm paper lanterns
+                    solid.addBox(tx - 2.2f, 3.3f, tz + 0.42f, tx - 1.7f, 3.9f, tz + 0.92f, 1.0f, 0.72f, 0.86f, MatId.EMISSIVE)
+                    solid.addBox(tx + 1.7f, 3.3f, tz + 0.42f, tx + 2.2f, 3.9f, tz + 0.92f, 1.0f, 0.72f, 0.86f, MatId.EMISSIVE)
+                }
+                // Tokyo Cyber Neon Fin Bands along Downtown Skyscrapers
+                for (nx in listOf(118f, 142f, 164f, 196f, 228f)) {
+                    solid.addBox(nx - 0.15f, 2.0f, -26.2f, nx + 0.45f, 28.0f, -25.6f, 0.92f, 0.24f, 0.96f, MatId.EMISSIVE)
+                }
+            }
+            "MIAMI" -> {
+                // Art-Deco Coral & Aqua Waterfront Lifeguard Cabanas along Promenade
+                for ((cx, r, g, b) in listOf(
+                    listOf(-20f, 1.0f, 0.48f, 0.56f),
+                    listOf(24f, 0.18f, 0.84f, 0.78f),
+                    listOf(72f, 1.0f, 0.82f, 0.32f)
+                )) {
+                    wood.addBox(cx - 1.5f, 0f, 11.4f, cx + 1.5f, 1.1f, 13.6f, 0.92f, 0.86f, 0.76f, MatId.WOOD)
+                    plaster.addBox(cx - 1.3f, 1.1f, 11.6f, cx + 1.3f, 2.9f, 13.4f, r, g, b, MatId.MASONRY)
+                    solid.addGableRoof(cx - 1.7f, 2.9f, 11.2f, cx + 1.7f, 3.8f, 13.8f, 0.98f, 0.98f, 0.96f, MatId.STANDARD)
+                }
+                // Pastel Art-Deco Fin Monument at Plaza
+                plaster.addBox(20.5f, 0f, -18.5f, 27.5f, 7.6f, -13.5f, 1.0f, 0.82f, 0.86f, MatId.MASONRY)
+                solid.addBox(23.5f, 0f, -13.4f, 24.5f, 11.2f, -12.9f, 0.16f, 0.88f, 0.84f, MatId.EMISSIVE)
+                solid.addBox(20.2f, 7.6f, -18.8f, 27.8f, 8.2f, -13.2f, 0.18f, 0.84f, 0.80f, MatId.STANDARD)
+            }
+            "DUBAI" -> {
+                // Iconic Golden Burj Skyscraper Crown & Needle Spire (on Downtown Spire X=144..164, Z=-72..-44)
+                plaster.addBox(147f, 44f, -68f, 161f, 54f, -48f, 0.98f, 0.92f, 0.74f, MatId.TILE)
+                plaster.addBox(150f, 54f, -64f, 158f, 64f, -52f, 1.0f, 0.90f, 0.62f, MatId.TILE)
+                solid.addBox(152.5f, 64f, -60f, 155.5f, 73f, -56f, 1.0f, 0.84f, 0.28f, MatId.EMISSIVE)
+                solid.addBox(153.6f, 73f, -58.4f, 154.4f, 84f, -57.6f, 1.0f, 0.95f, 0.64f, MatId.EMISSIVE)
+                // Golden Royal Desert Arch at Central Plaza (X=20..28, Z=-17.5..-14.5)
+                plaster.addBox(20.0f, 0f, -17.2f, 21.6f, 6.2f, -14.8f, 0.98f, 0.92f, 0.78f, MatId.MASONRY)
+                plaster.addBox(26.4f, 0f, -17.2f, 28.0f, 6.2f, -14.8f, 0.98f, 0.92f, 0.78f, MatId.MASONRY)
+                solid.addBox(19.6f, 6.2f, -17.6f, 28.4f, 8.0f, -14.4f, 0.96f, 0.78f, 0.24f, MatId.EMISSIVE)
+            }
+        }
+
         // Convert every populated spatial grid cell into its own cullable StaticWorldChunk
         val chunks = ArrayList<StaticWorldChunk>(buckets.size)
         for (bucket in buckets.values) {
@@ -2084,4 +2166,42 @@ object World3DMeshBuilder {
             acc.addTriFull(ax, ay, az, n0x, n0y, n0z, 0f, 1f, cxp, cyp, czp, n1x, n1y, n1z, 1f, 0f, dx, dy, dz, n1x, n1y, n1z, 1f, 1f, 1f, 1f, 1f, 0f)
         }
     }
+
+    /**
+     * Pre-bakes a 16m x 10.5m x 16m tileable rain streak cluster into 1 VBO draw call.
+     */
+    fun buildRainClusterMesh(): PrimitiveMesh {
+        val count = 36
+        val acc = MeshAccumulator(count * 36 * 12)
+        for (i in 0 until count) {
+            val h1 = ((i * 73856093) xor 0x5A3F19) and 0x7FFF
+            val h2 = ((i * 19349663) xor 0x3C7E21) and 0x7FFF
+            val h3 = ((i * 83492791) xor 0x19C2A7) and 0x7FFF
+            val ox = (h1 / 32767f - 0.5f) * 16f
+            val oy = (h3 / 32767f - 0.5f) * 10.5f
+            val oz = (h2 / 32767f - 0.5f) * 16f
+            acc.addBox(ox - 0.013f, oy - 0.24f, oz - 0.013f, ox + 0.013f, oy + 0.24f, oz + 0.013f, 1f, 1f, 1f, MatId.EMISSIVE, uvScale = 1f)
+        }
+        return acc.toPrimitiveMesh()
+    }
+
+    /**
+     * Pre-bakes a 16m x 10.5m x 16m tileable snow crystal cluster into 1 VBO draw call.
+     */
+    fun buildSnowClusterMesh(): PrimitiveMesh {
+        val count = 32
+        val acc = MeshAccumulator(count * 36 * 12)
+        for (i in 0 until count) {
+            val h1 = ((i * 63149017) xor 0x4D2B93) and 0x7FFF
+            val h2 = ((i * 29712151) xor 0x7F1E45) and 0x7FFF
+            val h3 = ((i * 91234567) xor 0x2A94C3) and 0x7FFF
+            val ox = (h1 / 32767f - 0.5f) * 16f
+            val oy = (h3 / 32767f - 0.5f) * 10.5f
+            val oz = (h2 / 32767f - 0.5f) * 16f
+            val r = 0.038f + (i % 3) * 0.010f
+            acc.addBox(ox - r, oy - r, oz - r, ox + r, oy + r, oz + r, 1f, 1f, 1f, MatId.EMISSIVE, uvScale = 1f)
+        }
+        return acc.toPrimitiveMesh()
+    }
 }
+
