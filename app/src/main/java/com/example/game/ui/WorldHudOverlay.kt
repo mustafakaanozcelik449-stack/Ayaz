@@ -263,7 +263,7 @@ fun WorldHudOverlay(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TopLeftTelemetryRow(
@@ -284,13 +284,11 @@ fun WorldHudOverlay(
                     showZoneMenu = showZoneMenu,
                     onToggleShopOpen = onToggleShopOpen,
                     onToggleZoneMenu = onToggleZoneMenu,
-                    onOpenSettings = { vm.openPanel(ActivePanel.SETTINGS_PERFORMANCE) }
+                    onOpenSettings = { vm.openPanel(ActivePanel.SETTINGS_PERFORMANCE) },
+                    modifier = Modifier.weight(1.05f)
                 )
 
                 val codeWaiting = state.activeCourier?.phase == CourierPhase.WAITING_CODE || state.unboxedCrates.any { it.needsCourierCode }
-                val coopPeersInCity = remember(state.coopPlayers, state.coopMyUserId, state.player.currentCityId) {
-                    state.coopPlayers.filter { it.userId != state.coopMyUserId && it.cityId == state.player.currentCityId }
-                }
                 val coopTotalInRoom = remember(state.coopPlayers, state.coopMyUserId) {
                     state.coopPlayers.count { it.userId != state.coopMyUserId }
                 }
@@ -312,7 +310,8 @@ fun WorldHudOverlay(
                     readyQuestCount = readyQuestCount,
                     onCloseMenus = onCloseTopMenus,
                     onToggleMoreMenu = onToggleMoreMenu,
-                    vm = vm
+                    vm = vm,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -593,7 +592,8 @@ private fun TopLeftTelemetryRow(
     showZoneMenu: Boolean,
     onToggleShopOpen: () -> Unit,
     onToggleZoneMenu: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val ratingText = remember(shopRating) { String.format("★%.1f", shopRating) }
     val clockStr = remember(dayCount, totalMinutes, tempC, seasonTitle, weatherTitle, cityName) {
@@ -602,6 +602,7 @@ private fun TopLeftTelemetryRow(
     }
 
     Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -695,115 +696,125 @@ private fun TopActionPillsRow(
     readyQuestCount: Int,
     onCloseMenus: () -> Unit,
     onToggleMoreMenu: () -> Unit,
-    vm: WorldViewModel
+    vm: WorldViewModel,
+    modifier: Modifier = Modifier
 ) {
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
     ) {
-        if (codeWaiting || unboxedCratesCount > 0) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
+        ) {
+            if (codeWaiting || unboxedCratesCount > 0) {
+                TopActionPill(
+                    icon = Icons.Rounded.Inventory2,
+                    label = if (codeWaiting) "Kargo Kodu" else "Kutular",
+                    tint = SunlitTerracotta,
+                    highlighted = codeWaiting,
+                    badgeCount = unboxedCratesCount,
+                    tag = "courier_top_btn"
+                ) {
+                    onCloseMenus()
+                    vm.openPanel(ActivePanel.COURIER_CODE)
+                }
+            }
+            if (policeActionCount > 0 || activeZone == WorldZone.POLICE_STATION) {
+                TopActionPill(
+                    icon = Icons.Rounded.LocalPolice,
+                    label = "Karakol",
+                    tint = Color(0xFF64B5F6),
+                    highlighted = policeActionCount > 0,
+                    badgeCount = policeActionCount,
+                    tag = "police_station_btn"
+                ) {
+                    onCloseMenus()
+                    vm.openPanel(ActivePanel.POLICE_STATION)
+                }
+            }
+            if (hasOwnedVehicles || hasActiveCargo || activeZone == WorldZone.CITY_CENTER) {
+                TopActionPill(
+                    icon = Icons.Rounded.LocalShipping,
+                    label = "Araç/Kargo",
+                    tint = HoneyAmber,
+                    highlighted = hasActiveCargo,
+                    tag = "vehicle_cargo_btn"
+                ) {
+                    onCloseMenus()
+                    vm.openPanel(ActivePanel.VEHICLE_CARGO)
+                }
+            }
+            if (vetAlertCount > 0 || activeZone == WorldZone.VET_CLINIC) {
+                TopActionPill(
+                    icon = Icons.Rounded.LocalHospital,
+                    label = "Veteriner",
+                    tint = LeafEmerald,
+                    highlighted = vetAlertCount > 0,
+                    badgeCount = vetAlertCount,
+                    tag = "vet_clinic_btn"
+                ) {
+                    onCloseMenus()
+                    vm.openPanel(ActivePanel.VET_CLINIC)
+                }
+            }
+            if (hasActiveCustomer) {
+                TopActionPill(
+                    icon = Icons.Rounded.Face,
+                    label = "Müşteri",
+                    tint = SunlitTerracotta,
+                    highlighted = true,
+                    tag = "customer_haggle_btn"
+                ) {
+                    onCloseMenus()
+                    vm.openPanel(ActivePanel.HAGGLE_COUNTER)
+                }
+            }
             TopActionPill(
-                icon = Icons.Rounded.Inventory2,
-                label = if (codeWaiting) "Kargo Kodu" else "Kutular",
-                tint = SunlitTerracotta,
-                highlighted = codeWaiting,
-                badgeCount = unboxedCratesCount,
-                tag = "courier_top_btn"
+                icon = Icons.Rounded.ShoppingBag,
+                label = "Toptancı",
+                tint = Color(0xFF47C5CA),
+                tag = "catalog_btn"
             ) {
                 onCloseMenus()
-                vm.openPanel(ActivePanel.COURIER_CODE)
+                vm.openPanel(ActivePanel.SHOP_CATALOG)
             }
-        }
-        if (policeActionCount > 0 || activeZone == WorldZone.POLICE_STATION) {
+            val taxBadge = if (hasTaxBadge) 1 else 0
             TopActionPill(
-                icon = Icons.Rounded.LocalPolice,
-                label = "Karakol",
-                tint = Color(0xFF64B5F6),
-                highlighted = policeActionCount > 0,
-                badgeCount = policeActionCount,
-                tag = "police_station_btn"
-            ) {
-                onCloseMenus()
-                vm.openPanel(ActivePanel.POLICE_STATION)
-            }
-        }
-        if (hasOwnedVehicles || hasActiveCargo || activeZone == WorldZone.CITY_CENTER) {
-            TopActionPill(
-                icon = Icons.Rounded.LocalShipping,
-                label = "Araç/Kargo",
+                icon = Icons.Rounded.Storefront,
+                label = "Dükkan",
                 tint = HoneyAmber,
-                highlighted = hasActiveCargo,
-                tag = "vehicle_cargo_btn"
+                highlighted = urgentCareCount > 0 || pendingCrateRewards > 0 || taxBadge > 0,
+                badgeCount = urgentCareCount + pendingCrateRewards + taxBadge,
+                tag = "shop_mgr_btn"
             ) {
                 onCloseMenus()
-                vm.openPanel(ActivePanel.VEHICLE_CARGO)
+                vm.openPanel(ActivePanel.STAFF_UPGRADES)
             }
-        }
-        if (vetAlertCount > 0 || activeZone == WorldZone.VET_CLINIC) {
             TopActionPill(
-                icon = Icons.Rounded.LocalHospital,
-                label = "Veteriner",
+                icon = Icons.Rounded.Biotech,
+                label = "Üretim",
                 tint = LeafEmerald,
-                highlighted = vetAlertCount > 0,
-                badgeCount = vetAlertCount,
-                tag = "vet_clinic_btn"
+                tag = "genetics_btn"
             ) {
                 onCloseMenus()
-                vm.openPanel(ActivePanel.VET_CLINIC)
+                vm.openPanel(ActivePanel.GENETICS_LAB)
             }
-        }
-        if (hasActiveCustomer) {
-            TopActionPill(
-                icon = Icons.Rounded.Face,
-                label = "Müşteri",
-                tint = SunlitTerracotta,
-                highlighted = true,
-                tag = "customer_haggle_btn"
-            ) {
-                onCloseMenus()
-                vm.openPanel(ActivePanel.HAGGLE_COUNTER)
-            }
-        }
-        TopActionPill(
-            icon = Icons.Rounded.ShoppingBag,
-            label = "Toptancı",
-            tint = Color(0xFF47C5CA),
-            tag = "catalog_btn"
-        ) {
-            onCloseMenus()
-            vm.openPanel(ActivePanel.SHOP_CATALOG)
-        }
-        val taxBadge = if (hasTaxBadge) 1 else 0
-        TopActionPill(
-            icon = Icons.Rounded.Storefront,
-            label = "Dükkan",
-            tint = HoneyAmber,
-            highlighted = urgentCareCount > 0 || pendingCrateRewards > 0 || taxBadge > 0,
-            badgeCount = urgentCareCount + pendingCrateRewards + taxBadge,
-            tag = "shop_mgr_btn"
-        ) {
-            onCloseMenus()
-            vm.openPanel(ActivePanel.STAFF_UPGRADES)
         }
         TopActionPill(
             icon = Icons.Rounded.Groups,
             label = if (!coopRoomCode.isNullOrBlank()) "$coopRoomCode (${coopRemoteCount + 1})" else "Online",
             tint = Color(0xFF00E5FF),
-            highlighted = !coopRoomCode.isNullOrBlank(),
+            highlighted = true,
             badgeCount = coopRemoteCount,
             tag = "coop_top_btn"
         ) {
             onCloseMenus()
             vm.openPanel(ActivePanel.ONLINE_COOP)
-        }
-        TopActionPill(
-            icon = Icons.Rounded.Biotech,
-            label = "Üretim",
-            tint = LeafEmerald,
-            tag = "genetics_btn"
-        ) {
-            onCloseMenus()
-            vm.openPanel(ActivePanel.GENETICS_LAB)
         }
         TopActionPill(
             icon = Icons.Rounded.Menu,
