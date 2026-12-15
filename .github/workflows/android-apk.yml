@@ -41,13 +41,13 @@ jobs:
             echo "Hata: sdkmanager bulunamadı ($SDK_ROOT)"
             exit 1
           fi
-          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "cmdline-tools;latest" "platform-tools" "build-tools;36.0.0" || true
-          if ! yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-36.1"; then
+          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "cmdline-tools;latest" "platform-tools" "build-tools;36.0.0" >/dev/null 2>&1 || true
+          if ! yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-36.1" >/dev/null 2>&1; then
             echo "android-36.1 bulunamadı, android-36 deneniyor..."
-            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-36"
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-36" >/dev/null 2>&1 || true
           fi
-          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
           ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools"
 
       - name: Gradle 9.3.1 & Önbellek Kurulumu
@@ -81,7 +81,7 @@ jobs:
             --no-daemon
             --stacktrace
             --max-workers=2
-            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8"
           )
           if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             ./gradlew "${GRADLE_ARGS[@]}"
