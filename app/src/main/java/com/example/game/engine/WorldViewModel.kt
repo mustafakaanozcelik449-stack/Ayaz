@@ -1144,7 +1144,14 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             activeVehicle.styleTag in FOUR_WHEEL_STYLES -> 0.72f
                             else -> 0.42f
                         }
-                        val subSteps = kotlin.math.ceil((moveDist / 0.26f).toDouble()).toInt().coerceIn(1, 10)
+                        if (!isWalkableWithMargin(px, pz, floorY, s.habitats, margin = margin, cityId = activeCityId) &&
+                            !(allowSwim && isWaterNavigable(px, pz))
+                        ) {
+                            val unstuck = resolveClosestWalkable(px, pz, floorY, s.habitats, margin = margin, cityId = activeCityId)
+                            px = unstuck.first
+                            pz = unstuck.second
+                        }
+                        val subSteps = kotlin.math.ceil((moveDist / 0.24f).toDouble()).toInt().coerceIn(1, 12)
                         val stepDx = (velX * dt) / subSteps
                         val stepDz = (velZ * dt) / subSteps
                         var movedAny = false
@@ -1210,6 +1217,16 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     val idleAmp = if (isJetpackFlying) 0.065f else if (activeVehicle.isWatercraft && !activeVehicle.isAircraft) 0.040f else if (isMounted) 0.004f else 0.007f
                     bobY = sin(s.simTimeSec * 2.1f) * idleAmp
                     swayX = if (isMounted) smoothSteerNorm * 0.010f else 0f
+                    if (!activeVehicle.isAircraft && !isJetpackFlying && !isBoatOnly) {
+                        val idleMargin = if (!isMounted) 0.26f else if (activeVehicle.styleTag in FOUR_WHEEL_STYLES) 0.72f else 0.42f
+                        if (!isWalkableWithMargin(px, pz, floorY, s.habitats, margin = idleMargin, cityId = s.player.currentCityId) &&
+                            !(!isMounted && isWaterNavigable(px, pz))
+                        ) {
+                            val unstuck = resolveClosestWalkable(px, pz, floorY, s.habitats, margin = idleMargin, cityId = s.player.currentCityId)
+                            px = unstuck.first
+                            pz = unstuck.second
+                        }
+                    }
                 }
 
                 if (isJetpackFlying) {
@@ -1221,6 +1238,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val onSeaSurface = isWaterNavigable(px, pz) && !isArchitectureWalkable(px, pz, floorY, s.player.currentCityId)
+                val onStairsBand = px in 8.40f..12.85f && pz in 0.16f..1.76f
                 val targetFloorY = if (activeVehicle.isAircraft) {
                     (activeVehicle.flightAltitude + s.flightAltitudeAdjust).coerceIn(0.45f, 36.0f)
                 } else if (isJetpackFlying) {
@@ -1229,9 +1247,9 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     -0.14f + sin(s.simTimeSec * 2.2f) * 0.045f
                 } else if (!isMounted && onSeaSurface) {
                     -0.55f + sin(s.simTimeSec * 2.4f) * 0.05f
-                } else if (px in 8.45f..13.88f && pz in 0.16f..1.76f) {
+                } else if (onStairsBand) {
                     val sy = stairSurfaceY(px)
-                    if (abs(floorY - sy) <= 1.25f) sy else floorY
+                    if (abs(floorY - sy) <= 1.65f) sy else floorY
                 } else if (floorY >= 2.20f && px <= 13.9f && pz <= 4.4f) {
                     4.13f
                 } else if (px in 165f..225f && pz in 60f..115f) {
@@ -1247,7 +1265,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     0f
                 }
-                floorY += (targetFloorY - floorY) * (dt * (if (activeVehicle.isAircraft || isJetpackFlying) 3.8f else 18f)).coerceIn(0.05f, 1f)
+                val floorBlend = if (activeVehicle.isAircraft || isJetpackFlying) 3.8f else if (onStairsBand) 34f else 18f
+                floorY += (targetFloorY - floorY) * (dt * floorBlend).coerceIn(0.05f, 1f)
                 val isFourWheelCab = activeVehicle.styleTag in FOUR_WHEEL_STYLES
                 val py = floorY + when {
                     activeVehicle.isAircraft -> 1.48f
@@ -2414,6 +2433,32 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    private fun resolveClosestWalkable(
+        x: Float,
+        z: Float,
+        floorY: Float,
+        habitats: List<HabitatEntity>,
+        margin: Float,
+        cityId: String
+    ): Pair<Float, Float> {
+        val radii = floatArrayOf(0.16f, 0.34f, 0.60f, 0.95f, 1.45f, 2.20f)
+        for (r in radii) {
+            for (step in 0 until 8) {
+                val ang = step * (PI / 4.0)
+                val cx = (x + cos(ang).toFloat() * r).coerceIn(-1248f, 1248f)
+                val cz = (z + sin(ang).toFloat() * r).coerceIn(-358f, 1078f)
+                if (isWalkableWithMargin(cx, cz, floorY, habitats, margin = margin, cityId = cityId)) {
+                    return cx to cz
+                }
+            }
+        }
+        return if (floorY >= 2.20f) {
+            11.2f to -2.5f
+        } else {
+            findNearestSafeOutdoorSpot(x, z, habitats, cityId)
+        }
+    }
+
     private fun findNearestSafeOutdoorSpot(
         x: Float,
         z: Float,
@@ -2456,110 +2501,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         z: Float,
         floorY: Float,
         cityId: String = liveRenderState.player.currentCityId
-    ): Boolean {
-        // Staircase & Top Landing Box (shared bridge between Ground Floor and 2nd Floor)
-        if (x in 8.45f..13.88f && z in 0.12f..1.80f) {
-            if (z !in 0.22f..1.70f) return false
-            val sy = stairSurfaceY(x)
-            return abs(floorY - sy) <= 0.95f
-        }
-
-        // 2nd Floor Loft + Open-Air Terrace Balcony
-        if (floorY >= 2.20f) {
-            val inLoft = x in -9.55f..13.55f && z in -9.55f..1.85f
-            val inBalcony = x in -1.75f..11.75f && z in 1.80f..4.25f
-            if (!inLoft && !inBalcony) return false
-            if (z in 1.72f..2.26f && (x < 3.55f || x > 7.25f)) return false
-            if (x in 8.32f..12.60f && z in -0.04f..1.85f) return false
-            if (x in -8.95f..-4.05f && z in -8.75f..-7.25f) return false
-            if (x in -8.95f..-7.35f && z in -7.25f..-4.45f) return false
-            if (x in -6.75f..-4.65f && z in -6.45f..-4.95f) return false
-            if (x in 0.25f..1.75f && z in 2.70f..4.00f) return false
-            if (x in 8.85f..11.55f && z in 3.70f..4.45f) return false
-            return true
-        }
-
-        // New Waterfront & Offshore Expansions (Aqua Zoo, Luxury Villa, Moon Base, Treasure Island)
-        if (x in -152.0f..-98.0f && z in 13.5f..44.0f) {
-            if (x in -129.0f..-126.5f && z in 14.5f..17.5f) return false
-            if (x in -123.5f..-121.0f && z in 14.5f..17.5f) return false
-            if (x in -139.0f..-111.0f && z in 23.0f..39.0f) return false
-            if ((x in -150.0f..-141.0f || x in -109.0f..-100.0f) && z in 22.0f..36.0f) return false
-            return true
-        }
-        if (x in -92.0f..-52.0f && z in 13.5f..44.0f) {
-            if (z in 13.8f..14.8f && (x < -76.0f || x > -68.0f)) return false
-            if (x in -88.0f..-68.0f && z in 21.0f..38.0f) return false
-            if (x in -65.4f..-54.6f && z in 23.6f..38.4f) return false
-            return true
-        }
-        if (x in 167.5f..222.5f && z in 62.5f..112.5f) {
-            if (x in 172.0f..188.0f && z in 92.0f..108.0f) return false
-            if (x in 201.0f..215.0f && z in 79.0f..91.0f) return false
-            return true
-        }
-        if ((x in 81.0f..89.0f && z in 168.0f..176.0f) || (x in 65.5f..107.5f && z in 175.5f..217.5f)) {
-            if (x in 80.0f..90.0f && z in 204.0f..212.0f) return false
-            if (x in 95.0f..103.0f && z in 190.0f..201.0f) return false
-            return true
-        }
-
-        // Mega Metropolis 600m x 340m Grid Bounds (X: -268..318, Z: -260..29.6)
-        if (x < -268f || x > 318f || z < -260f || z > 29.6f) return false
-        if (z > 13.5f && !(
-                (z <= 29.6f && x in 4.45f..8.55f) ||
-                    (z in 27.6f..29.6f && x in 1.5f..11.5f) ||
-                    (z in 13.5f..34.0f && x in 118.0f..152.0f)
-                )
-        ) return false
-
-        // Active-city landmarks & Chain Market branch buildings (solid in all cities!)
-        if (isLandmarkOrBranchBlocked(x, z, cityId)) return false
-
-        // O(1) Fast-Path: All 6 Mega E-W Avenues + 7 N-S Boulevards + Twin Airport Runways
-        if (isOnPavedRoad(x, z)) {
-            return true
-        }
-
-        // O(1) 64m Spatial Grid Check for Mega-City Skyscrapers, Stadium, Hospital, Villas, Airport & Hubs
-        if (hasCityBlockCollision(x, z)) return false
-
-        // Personal Room & Pet Shop Walls + North Sandbox Perimeter Fence (gate open at X=19..27)
-        if (x in -10.3f..14.1f && z in -10.4f..-9.45f) return false
-        if (x in -10.3f..-9.55f && z in -10.0f..2.2f) return false
-        if (x in -10.0f..-7.65f && z in -10.0f..-7.25f) return false
-        if (x in -10.0f..-7.45f && z in -3.45f..-1.35f) return false
-        if (x in -10.0f..14.0f && z in -10.4f..-9.05f && (x in 0.9f..4.6f || x in 9.4f..13.3f)) return false
-        if (abs(x - 0f) < 0.45f && z in -10.0f..2.2f && (z < -5.5f || z > -1.5f)) return false
-        if (abs(x - 14f) < 0.45f && z in -10.0f..2.2f && (z < -5.5f || z > -1.5f)) return false
-        if (abs(z - 2f) < 0.45f && x in -10.2f..14.0f && (x < 4.75f || x > 8.25f)) return false
-        if (x in 5.45f..8.55f && z in -2.70f..-1.20f) return false
-        if (x in 14.0f..50.0f && z in -20.2f..-19.7f && x !in 19.0f..27.0f) return false
-        if (x in 49.65f..50.25f && z in -20.0f..2.2f) return false
-
-        // Veteriner Kliniği Walls (X: 35..46, Z: -7.5..2.0, Door X: 38.55..42.45) & Exam Counter
-        if (x in 34.7f..46.3f && z in -7.8f..-7.2f) return false
-        if (x in 34.7f..35.3f && z in -7.5f..2.2f) return false
-        if (x in 45.7f..46.3f && z in -7.5f..2.2f) return false
-        if (z in 1.75f..2.25f && x in 34.7f..46.3f && (x < 38.55f || x > 42.45f)) return false
-        if (x in 39.2f..41.8f && z in -4.35f..-2.95f) return false
-
-        // Polis Karakolu Walls (X: -48..-36.5, Z: -7.5..2.0, Door X: -43.5..-40.5) & Reception Desk
-        if (x in -48.3f..-36.3f && z in -7.8f..-7.2f) return false
-        if (x in -48.3f..-47.7f && z in -7.5f..2.2f) return false
-        if (x in -36.8f..-36.3f && z in -7.5f..2.2f) return false
-        if (z in 1.75f..2.25f && x in -48.3f..-36.3f && (x < -43.45f || x > -40.55f)) return false
-        if (x in -43.7f..-40.3f && z in -4.5f..-3.1f) return false
-
-        // Şehir Oto & Motor Galerisi Walls (X: 56.5..68.5, Z: -7.5..2.0, Door X: 60.5..64.5) & Desk
-        if (x in 56.3f..68.7f && z in -7.8f..-7.2f) return false
-        if (x in 56.3f..56.8f && z in -7.5f..2.2f) return false
-        if (x in 68.2f..68.7f && z in -7.5f..2.2f) return false
-        if (z in 1.75f..2.25f && x in 56.3f..68.7f && (x < 60.55f || x > 64.45f)) return false
-        if (x in 60.7f..64.3f && z in -4.5f..-3.1f) return false
-
-        return true
-    }
+    ): Boolean = isArchitectureWalkableAt(x, z, floorY, cityId)
 
     private fun isOnPavedRoad(x: Float, z: Float): Boolean =
         (z in 5.25f..10.55f) ||
@@ -3680,12 +3622,19 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             }
             val safeParkX = if (forcedSeaDismount) 6.5f else zone.worldX
             val safeParkZ = if (forcedSeaDismount) 12.2f else 4.2f
+            val (safeZoneX, safeZoneZ) = if (!isOpenSea && zone != WorldZone.UPSTAIRS &&
+                !isWalkableWithMargin(zone.worldX, zone.worldZ, floorY, st.habitats, margin = 0.26f, cityId = st.player.currentCityId)
+            ) {
+                resolveClosestWalkable(zone.worldX, zone.worldZ, floorY, st.habitats, margin = 0.26f, cityId = st.player.currentCityId)
+            } else {
+                zone.worldX to zone.worldZ
+            }
             st.copy(
                 activeZone = zone,
-                playerX = zone.worldX,
+                playerX = safeZoneX,
                 playerFloorY = targetFlightY,
                 playerY = targetFlightY + 1.64f,
-                playerZ = zone.worldZ,
+                playerZ = safeZoneZ,
                 yawDeg = yaw,
                 pitchDeg = -4f,
                 activePanel = ActivePanel.NONE,
@@ -8140,10 +8089,20 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         soundEngine.playUiPop()
         mutateState { st ->
             val nextActive = !st.jetpackActive
+            val (safeX, safeZ) = if (!nextActive &&
+                !isWalkableWithMargin(st.playerX, st.playerZ, 0f, st.habitats, margin = 0.28f, cityId = st.player.currentCityId) &&
+                !isWaterNavigable(st.playerX, st.playerZ)
+            ) {
+                findNearestSafeOutdoorSpot(st.playerX, st.playerZ, st.habitats, st.player.currentCityId)
+            } else {
+                st.playerX to st.playerZ
+            }
             st.copy(
                 jetpackEnabled = true,
                 jetpackActive = nextActive,
-                toastMessage = if (nextActive) "KOZMİK JETPACK AKTİF! Gökyüzünde süzülüyorsun!" else "Jetpack iniş moduna geçti."
+                playerX = safeX,
+                playerZ = safeZ,
+                toastMessage = if (nextActive) "KOZMİK JETPACK AKTİF! Gökyüzünde süzülüyorsun!" else "Jetpack güvenli iniş moduna geçti."
             )
         }
     }
@@ -9350,6 +9309,132 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             return false
+        }
+
+        private fun isOnPavedRoadStatic(x: Float, z: Float): Boolean =
+            (z in 5.25f..10.55f) ||
+                (z in -37.8f..-30.7f) ||
+                (z in -85.8f..-78.2f) ||
+                (z in -135.8f..-129.2f) ||
+                (z in -195.8f..-188.2f) ||
+                (z in -255.8f..-248.2f) ||
+                (z in -24.5f..-20.2f && x in -88.2f..108.2f) ||
+                (x in -206.0f..-199.0f && z in -255.8f..10.55f) ||
+                (x in -94.8f..-88.2f && z in -255.8f..10.55f) ||
+                (x in -35.6f..-30.6f && z in -255.8f..5.25f) ||
+                (x in 50.6f..55.6f && z in -255.8f..5.25f) ||
+                (x in 108.2f..114.8f && z in -255.8f..10.55f) ||
+                (x in 184.2f..191.2f && z in -255.8f..10.55f) ||
+                (x in 258.2f..265.2f && z in -255.8f..10.55f) ||
+                (x in -196.0f..-96.0f && z in -64.0f..-50.0f) ||
+                (x in -260.0f..-208.0f && z in -124.0f..-104.0f)
+
+        fun isArchitectureWalkableAt(
+            x: Float,
+            z: Float,
+            floorY: Float,
+            cityId: String = "MERKEZ"
+        ): Boolean {
+            // Top Stair Landing Bridge (X: 12.55..13.75, Z: -0.25..1.85) — open -Z exit onto 2nd floor loft!
+            if (floorY >= 2.20f && x in 12.55f..13.75f && z in -0.25f..1.85f) {
+                return true
+            }
+
+            // Oak Staircase Flight (X: 8.45..12.62, Z: 0.20..1.72)
+            if (x in 8.45f..12.62f && z in 0.20f..1.72f) {
+                val sy = (((x - 8.60f) / 4.00f).coerceIn(0f, 1f)) * 4.12f
+                return abs(floorY - sy) <= 1.45f
+            }
+
+            // 2nd Floor Loft + Open-Air Terrace Balcony
+            if (floorY >= 2.20f) {
+                val inLoft = x in -9.55f..13.75f && z in -9.55f..1.85f
+                val inBalcony = x in -1.75f..11.75f && z in 1.80f..4.25f
+                if (!inLoft && !inBalcony) return false
+                if (z in 1.72f..2.26f && (x < 3.55f || x > 7.25f)) return false
+                if (x in 8.32f..12.55f && z in -0.04f..1.85f) return false
+                if (x in -8.95f..-4.05f && z in -8.75f..-7.25f) return false
+                if (x in -8.95f..-7.35f && z in -7.25f..-4.45f) return false
+                if (x in -6.75f..-4.65f && z in -6.45f..-4.95f) return false
+                if (x in 0.25f..1.75f && z in 2.70f..4.00f) return false
+                if (x in 8.85f..11.55f && z in 3.70f..4.45f) return false
+                return true
+            }
+
+            // New Waterfront & Offshore Expansions (Aqua Zoo, Luxury Villa, Moon Base, Treasure Island)
+            if (x in -152.0f..-98.0f && z in 13.5f..44.0f) {
+                if (x in -129.0f..-126.5f && z in 14.5f..17.5f) return false
+                if (x in -123.5f..-121.0f && z in 14.5f..17.5f) return false
+                if (x in -139.0f..-111.0f && z in 23.0f..39.0f) return false
+                if ((x in -150.0f..-141.0f || x in -109.0f..-100.0f) && z in 22.0f..36.0f) return false
+                return true
+            }
+            if (x in -92.0f..-52.0f && z in 13.5f..44.0f) {
+                if (z in 13.8f..14.8f && (x < -76.0f || x > -68.0f)) return false
+                if (x in -88.0f..-68.0f && z in 21.0f..38.0f) return false
+                if (x in -65.4f..-54.6f && z in 23.6f..38.4f) return false
+                return true
+            }
+            if (x in 167.5f..222.5f && z in 62.5f..112.5f) {
+                if (x in 172.0f..188.0f && z in 92.0f..108.0f) return false
+                if (x in 201.0f..215.0f && z in 79.0f..91.0f) return false
+                return true
+            }
+            if ((x in 81.0f..89.0f && z in 168.0f..176.0f) || (x in 65.5f..107.5f && z in 175.5f..217.5f)) {
+                if (x in 80.0f..90.0f && z in 204.0f..212.0f) return false
+                if (x in 95.0f..103.0f && z in 190.0f..201.0f) return false
+                return true
+            }
+
+            // Mega Metropolis 600m x 340m Grid Bounds (X: -268..318, Z: -260..29.6)
+            if (x < -268f || x > 318f || z < -260f || z > 29.6f) return false
+            if (z > 13.5f && !(
+                    (z <= 29.6f && x in 4.45f..8.55f) ||
+                        (z in 27.6f..29.6f && x in 1.5f..11.5f) ||
+                        (z in 13.5f..34.0f && x in 118.0f..152.0f)
+                    )
+            ) return false
+
+            if (isLandmarkOrBranchBlocked(x, z, cityId)) return false
+            if (isOnPavedRoadStatic(x, z)) return true
+            if (hasCityBlockCollision(x, z)) return false
+
+            // Personal Room & Pet Shop Walls + North Sandbox Perimeter Fence (gate open at X=19..27)
+            if (x in -10.3f..14.1f && z in -10.4f..-9.45f) return false
+            if (x in -10.3f..-9.55f && z in -10.0f..2.2f) return false
+            if (x in -10.0f..-7.65f && z in -10.0f..-7.25f) return false
+            if (x in -10.0f..-7.45f && z in -3.45f..-1.35f) return false
+            if (x in -10.0f..14.0f && z in -10.4f..-9.05f && (x in 0.9f..4.6f || x in 9.4f..13.3f)) return false
+            if (abs(x - 0f) < 0.45f && z in -10.0f..2.2f && (z < -5.5f || z > -1.5f)) return false
+            if (abs(x - 14f) < 0.45f && z in -10.0f..2.2f && (z < -5.5f || z > -1.5f)) return false
+            if (abs(z - 2f) < 0.45f && x in -10.2f..14.0f && (x < 4.75f || x > 8.25f)) return false
+            // Shop Checkout Counter (tightened to real mesh bounds so left door corridor is wide & smooth)
+            if (x in 5.75f..8.35f && z in -2.55f..-1.35f) return false
+            if (x in 14.0f..50.0f && z in -20.2f..-19.7f && x !in 19.0f..27.0f) return false
+            if (x in 49.65f..50.25f && z in -20.0f..2.2f) return false
+
+            // Veteriner Kliniği Walls (X: 35..46, Z: -7.5..2.0, Door X: 38.55..42.45) & Exam Counter
+            if (x in 34.7f..46.3f && z in -7.8f..-7.2f) return false
+            if (x in 34.7f..35.3f && z in -7.5f..2.2f) return false
+            if (x in 45.7f..46.3f && z in -7.5f..2.2f) return false
+            if (z in 1.75f..2.25f && x in 34.7f..46.3f && (x < 38.55f || x > 42.45f)) return false
+            if (x in 39.2f..41.8f && z in -4.35f..-2.95f) return false
+
+            // Polis Karakolu Walls (X: -48..-36.5, Z: -7.5..2.0, Door X: -43.5..-40.5) & Reception Desk
+            if (x in -48.3f..-36.3f && z in -7.8f..-7.2f) return false
+            if (x in -48.3f..-47.7f && z in -7.5f..2.2f) return false
+            if (x in -36.8f..-36.3f && z in -7.5f..2.2f) return false
+            if (z in 1.75f..2.25f && x in -48.3f..-36.3f && (x < -43.45f || x > -40.55f)) return false
+            if (x in -43.7f..-40.3f && z in -4.5f..-3.1f) return false
+
+            // Şehir Oto & Motor Galerisi Walls (X: 56.5..68.5, Z: -7.5..2.0, Door X: 60.5..64.5) & Desk
+            if (x in 56.3f..68.7f && z in -7.8f..-7.2f) return false
+            if (x in 56.3f..56.8f && z in -7.5f..2.2f) return false
+            if (x in 68.2f..68.7f && z in -7.5f..2.2f) return false
+            if (z in 1.75f..2.25f && x in 56.3f..68.7f && (x < 60.55f || x > 64.45f)) return false
+            if (x in 60.7f..64.3f && z in -4.5f..-3.1f) return false
+
+            return true
         }
 
         fun computeShopRating(

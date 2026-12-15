@@ -1008,4 +1008,61 @@ class ExampleUnitTest {
     assertEquals(3, decoded.lootChestsPending)
     assertEquals(48_920L, decoded.totalDamageDealt)
   }
+
+  @Test
+  fun stairAndBlockWalkability_preventsInvisibleWallsAndBadSpawns() {
+    val margin = 0.26f
+    fun walkableWithMargin(x: Float, z: Float, floorY: Float): Boolean =
+      WorldViewModel.isArchitectureWalkableAt(x, z, floorY) &&
+        WorldViewModel.isArchitectureWalkableAt(x + margin, z, floorY) &&
+        WorldViewModel.isArchitectureWalkableAt(x - margin, z, floorY) &&
+        WorldViewModel.isArchitectureWalkableAt(x, z + margin, floorY) &&
+        WorldViewModel.isArchitectureWalkableAt(x, z - margin, floorY)
+
+    // Climb full staircase -> top landing bridge -> step north (-Z) onto 2nd floor loft with player margin
+    val stairPoints = listOf(
+      Triple(8.60f, 0.95f, 0.00f),
+      Triple(9.60f, 0.95f, 1.03f),
+      Triple(10.60f, 0.95f, 2.06f),
+      Triple(11.60f, 0.95f, 3.09f),
+      Triple(12.60f, 0.95f, 4.12f),
+      Triple(13.15f, 0.95f, 4.12f),
+      Triple(13.15f, 0.30f, 4.12f),
+      Triple(13.15f, 0.10f, 4.12f),
+      Triple(13.15f, -0.50f, 4.12f),
+      Triple(11.20f, -2.50f, 4.12f)
+    )
+    stairPoints.forEach { (px, pz, fy) ->
+      assertTrue(
+        "Stair/landing point ($px, $pz, y=$fy) must be walkable with ±$margin margin",
+        walkableWithMargin(px, pz, fy)
+      )
+    }
+
+    // Shop doorway and left corridor past checkout counter must stay clear
+    assertTrue("Shop doorway should be walkable", walkableWithMargin(6.50f, 2.00f, 0f))
+    assertTrue("Left checkout corridor should be walkable", walkableWithMargin(5.20f, -2.00f, 0f))
+    assertFalse("Solid checkout counter body should still block", WorldViewModel.isArchitectureWalkableAt(7.00f, -2.00f, 0f))
+
+    // Aqua Zoo & Luxury Villa spawns must be clear with player margin (not inside tank/villa)
+    assertTrue(
+      "Aqua Zoo spawn must be clear with margin",
+      walkableWithMargin(WorldZone.AQUA_ZOO.worldX, WorldZone.AQUA_ZOO.worldZ, 0f)
+    )
+    assertTrue(
+      "Luxury Villa spawn must be clear with margin",
+      walkableWithMargin(WorldZone.LUXURY_VILLA.worldX, WorldZone.LUXURY_VILLA.worldZ, 0f)
+    )
+
+    // Every land/platform WorldZone teleport target must land on walkable architecture
+    WorldZone.entries
+      .filter { it != WorldZone.OPEN_SEA }
+      .forEach { zone ->
+        val fy = if (zone == WorldZone.UPSTAIRS) 4.13f else 0f
+        assertTrue(
+          "Zone ${zone.name} at (${zone.worldX}, ${zone.worldZ}, y=$fy) must be walkable",
+          WorldViewModel.isArchitectureWalkableAt(zone.worldX, zone.worldZ, fy)
+        )
+      }
+  }
 }

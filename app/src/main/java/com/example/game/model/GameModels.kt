@@ -15,7 +15,7 @@ enum class WorldZone(val title: String, val worldX: Float, val worldZ: Float) {
     TRADE_PORT("Dış Ticaret Limanı", 49.5f, 9.2f),
     AIRPORT_HELIPAD("Helipad Terminali", -32.5f, 8.2f),
     CITY_AIRPORT("Uluslararası Havalimanı", -112.0f, -57.0f),
-    CENTRAL_PARK("Merkez Göl Parkı", 10.0f, -58.0f),
+    CENTRAL_PARK("Merkez Göl Parkı", 10.0f, -43.5f),
     NORTH_VILLAS("Kuzey Villa Mahallesi", 10.0f, -106.0f),
     LOGISTICS_HUB("Kargo & Lojistik Merkezi", 82.0f, -58.0f),
     EAST_PLAZA("Doğu Gökdelen Meydanı", 136.0f, -35.0f),
@@ -24,8 +24,8 @@ enum class WorldZone(val title: String, val worldX: Float, val worldZ: Float) {
     COSMIC_PORT("Galaktik Yıldız Limanı", 135.0f, 16.0f),
     MOON_BASE("Ay & Mars Biyo-Üssü", 195.0f, 85.0f),
     TREASURE_ISLAND("Korsan & Hazine Adası", 85.0f, 195.0f),
-    AQUA_ZOO("Akva Zoo & Köpekbalığı Tüneli", -125.0f, 28.0f),
-    LUXURY_VILLA("VIP Sahil Malikanesi", -72.0f, 28.0f),
+    AQUA_ZOO("Akva Zoo & Köpekbalığı Tüneli", -125.0f, 19.5f),
+    LUXURY_VILLA("VIP Sahil Malikanesi", -72.0f, 18.0f),
     PIER("Sahil İskelesi", 6.5f, 25.5f),
     OPEN_SEA("Açık Deniz", 6.5f, 160.0f)
 }
