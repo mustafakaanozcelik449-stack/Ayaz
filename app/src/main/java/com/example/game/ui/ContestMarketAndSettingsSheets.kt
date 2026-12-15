@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -63,10 +67,12 @@ import com.example.game.engine.WorldExpansionEngine
 import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
 import com.example.game.model.CityAndChainCatalog
+import com.example.game.model.CombatArsenalCatalog
 import com.example.game.model.CreatureKind
 import com.example.game.model.DynamicWeatherType
 import com.example.game.model.GraphicsPreset
 import com.example.game.model.HabitatType
+import com.example.game.model.HudControlLayoutSettings
 import com.example.game.model.MegaContentCatalog
 import com.example.game.model.SpeciesCatalog
 import com.example.game.model.TargetFpsOption
@@ -133,53 +139,62 @@ fun ContestTrophyAndCatalogSheet(
             }
             Spacer(Modifier.height(10.dp))
 
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            val filteredContests = remember(selectedKind) {
+                MegaContentCatalog.contestDivisions.filter { it.kind == selectedKind }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (tabIndex) {
                     0 -> {
                         state.lastContestResult?.let { res ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (res.placement == 1) LeafEmerald.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth().border(1.dp, if (res.placement == 1) LeafEmerald else LagoonTeal, RoundedCornerShape(16.dp))
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Son Jüri Sonucu: ${res.divisionTitle}", fontWeight = FontWeight.Bold)
-                                    Text("${res.creatureName} • ${res.placement}. Sıra (${res.score} Puan) • +${res.rewardGold} Altın", color = LagoonTeal, fontWeight = FontWeight.SemiBold)
-                                    Text(res.breakdown, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            item(key = "last_contest_res") {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (res.placement == 1) LeafEmerald.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth().border(1.dp, if (res.placement == 1) LeafEmerald else LagoonTeal, RoundedCornerShape(16.dp))
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Son Jüri Sonucu: ${res.divisionTitle}", fontWeight = FontWeight.Bold)
+                                        Text("${res.creatureName} • ${res.placement}. Sıra (${res.score} Puan) • +${res.rewardGold} Altın", color = LagoonTeal, fontWeight = FontWeight.SemiBold)
+                                        Text(res.breakdown, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = selectedKind == CreatureKind.BIRD, onClick = { selectedKind = CreatureKind.BIRD }, label = { Text("Kuş Kategorileri") })
-                            FilterChip(selected = selectedKind == CreatureKind.FISH, onClick = { selectedKind = CreatureKind.FISH }, label = { Text("Akvaryum & Koi") })
-                        }
+                        item(key = "contest_kind_filter") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = selectedKind == CreatureKind.BIRD, onClick = { selectedKind = CreatureKind.BIRD }, label = { Text("Kuş Kategorileri") })
+                                    FilterChip(selected = selectedKind == CreatureKind.FISH, onClick = { selectedKind = CreatureKind.FISH }, label = { Text("Akvaryum & Koi") })
+                                }
 
-                        if (eligiblePets.isEmpty()) {
-                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    "Bu kategori için dükkanında henüz canlı yok. Toptancıdan kuş veya balık alıp yarıştırabilirsin!",
-                                    modifier = Modifier.padding(14.dp),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        } else {
-                            Text("Yarışacak Canlını Seç:", style = MaterialTheme.typography.labelLarge)
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                eligiblePets.forEach { pet ->
-                                    FilterChip(
-                                        selected = pet.id == selectedPetId,
-                                        onClick = { selectedPetId = pet.id },
-                                        label = { Text("${pet.name} (Bağ %${pet.bond.roundToInt()})") }
-                                    )
+                                if (eligiblePets.isEmpty()) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            "Bu kategori için dükkanında henüz canlı yok. Toptancıdan kuş veya balık alıp yarıştırabilirsin!",
+                                            modifier = Modifier.padding(14.dp),
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                } else {
+                                    Text("Yarışacak Canlını Seç:", style = MaterialTheme.typography.labelLarge)
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(eligiblePets, key = { it.id }) { pet ->
+                                            FilterChip(
+                                                selected = pet.id == selectedPetId,
+                                                onClick = { selectedPetId = pet.id },
+                                                label = { Text("${pet.name} (Bağ %${pet.bond.roundToInt()})") }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        MegaContentCatalog.contestDivisions.filter { it.kind == selectedKind }.forEach { div ->
+                        items(filteredContests, key = { it.id }) { div ->
                             val won = div.trophyId in state.earnedTrophies
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -209,51 +224,56 @@ fun ContestTrophyAndCatalogSheet(
                     }
 
                     1 -> {
-                        val activeCity = CityAndChainCatalog.cityById(state.player.currentCityId)
-                        val cityRelics = MegaContentCatalog.worldRelics.filter { it.cityId == activeCity.id }
-                        val cityFound = cityRelics.count { it.id in state.collectedRelics }
-                        val nextUnfound = cityRelics.firstOrNull { it.id !in state.collectedRelics }
+                        item(key = "museum_header") {
+                            val activeCity = CityAndChainCatalog.cityById(state.player.currentCityId)
+                            val cityRelics = remember(activeCity.id) { MegaContentCatalog.worldRelics.filter { it.cityId == activeCity.id } }
+                            val cityFound = remember(cityRelics, state.collectedRelics) { cityRelics.count { it.id in state.collectedRelics } }
+                            val nextUnfound = remember(cityRelics, state.collectedRelics) { cityRelics.firstOrNull { it.id !in state.collectedRelics } }
 
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("${activeCity.name} 3D Dünya Eserleri: $cityFound / ${cityRelics.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                LinearProgressIndicator(
-                                    progress = { (state.collectedRelics.size / MegaContentCatalog.worldRelics.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
-                                )
-                                Text("Toplam Dünya Müzesi: ${state.collectedRelics.size} / ${MegaContentCatalog.worldRelics.size} Eser • ${state.earnedTrophies.size} / ${MegaContentCatalog.contestDivisions.size} Sergi Kupası", style = MaterialTheme.typography.bodySmall)
-                                if (nextUnfound != null) {
-                                    Button(
-                                        onClick = {
-                                            vm.setMapWaypoint(nextUnfound.worldX, nextUnfound.worldZ, nextUnfound.title)
-                                            onDismiss()
-                                        },
-                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("track_next_relic_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.Place, null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.size(6.dp))
-                                        Text("En Yakın Eseri İşaretle (${nextUnfound.districtHint})")
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("${activeCity.name} 3D Dünya Eserleri: $cityFound / ${cityRelics.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        LinearProgressIndicator(
+                                            progress = { (state.collectedRelics.size / MegaContentCatalog.worldRelics.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                                        )
+                                        Text("Toplam Dünya Müzesi: ${state.collectedRelics.size} / ${MegaContentCatalog.worldRelics.size} Eser • ${state.earnedTrophies.size} / ${MegaContentCatalog.contestDivisions.size} Sergi Kupası", style = MaterialTheme.typography.bodySmall)
+                                        if (nextUnfound != null) {
+                                            Button(
+                                                onClick = {
+                                                    vm.setMapWaypoint(nextUnfound.worldX, nextUnfound.worldZ, nextUnfound.title)
+                                                    onDismiss()
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize().testTag("track_next_relic_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.Place, null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text("En Yakın Eseri İşaretle (${nextUnfound.districtHint})")
+                                            }
+                                        }
                                     }
                                 }
+
+                                Text("Şehirlere Göre Eser İlerlemesi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                CityAndChainCatalog.playableCities.forEach { city ->
+                                    val list = MegaContentCatalog.worldRelics.filter { it.cityId == city.id }
+                                    val found = list.count { it.id in state.collectedRelics }
+                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${city.name} (${city.countryLabel})", fontWeight = FontWeight.SemiBold)
+                                        Text("$found / ${list.size}", color = if (found == list.size) LeafEmerald else HoneyAmber, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                Text("Kazanılan Sergi Kupaları (${state.earnedTrophies.size}/${MegaContentCatalog.contestDivisions.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
                         }
 
-                        Text("Şehirlere Göre Eser İlerlemesi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        CityAndChainCatalog.playableCities.forEach { city ->
-                            val list = MegaContentCatalog.worldRelics.filter { it.cityId == city.id }
-                            val found = list.count { it.id in state.collectedRelics }
-                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${city.name} (${city.countryLabel})", fontWeight = FontWeight.SemiBold)
-                                Text("$found / ${list.size}", color = if (found == list.size) LeafEmerald else HoneyAmber, fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        Text("Kazanılan Sergi Kupaları (${state.earnedTrophies.size}/${MegaContentCatalog.contestDivisions.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        MegaContentCatalog.contestDivisions.forEach { div ->
+                        items(MegaContentCatalog.contestDivisions, key = { "trophy_${it.id}" }) { div ->
                             val unlocked = div.trophyId in state.earnedTrophies
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -269,38 +289,44 @@ fun ContestTrophyAndCatalogSheet(
                     }
 
                     2 -> {
-                        val totalPossibleCombos = MegaContentCatalog.birdComboCount() + MegaContentCatalog.fishComboCount()
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Büyük Keşif Ansiklopedisi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Toplam Yaratıcı Oyun İçeriği: ${MegaContentCatalog.totalCreativeCatalogEntries()} Öğe", color = LagoonTeal, fontWeight = FontWeight.Bold)
-                                Text("Keşfedilen Genetik Soy: ${state.discoveredCombos.size} / $totalPossibleCombos", style = MaterialTheme.typography.bodyMedium)
-                                LinearProgressIndicator(
-                                    progress = { (state.discoveredCombos.size.toFloat() / totalPossibleCombos.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                        item(key = "encyclopedia_summary") {
+                            val totalPossibleCombos = MegaContentCatalog.birdComboCount() + MegaContentCatalog.fishComboCount()
+                            val totalAllContent = MegaContentCatalog.totalCreativeCatalogEntries() + CombatArsenalCatalog.totalEntries()
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Büyük Keşif Ansiklopedisi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text("Toplam Yaratıcı & Savaş İçeriği: $totalAllContent Öğe", color = LagoonTeal, fontWeight = FontWeight.Bold)
+                                        Text("Keşfedilen Genetik Soy: ${state.discoveredCombos.size} / $totalPossibleCombos", style = MaterialTheme.typography.bodyMedium)
+                                        LinearProgressIndicator(
+                                            progress = { (state.discoveredCombos.size.toFloat() / totalPossibleCombos.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                                        )
+                                    }
+                                }
+                                val breakdown = listOf(
+                                    "Savaş Silahları, Zırhlar, Araçlar & Mekanikler" to "${CombatArsenalCatalog.totalEntries()}",
+                                    "Kuş Türü x Genetik Mutasyon Kombinasyonu" to "${MegaContentCatalog.birdComboCount()}",
+                                    "Balık Türü x Varyant Kombinasyonu" to "${MegaContentCatalog.fishComboCount()}",
+                                    "3D Dünya Koleksiyon Eseri (6 Şehir)" to "${MegaContentCatalog.worldRelics.size}",
+                                    "Yarışma Kategorisi & Kupa" to "${MegaContentCatalog.contestDivisions.size}",
+                                    "Papağan Eğitilebilir Cümle" to "${MegaContentCatalog.parrotMasterPhrases.size}",
+                                    "Kara, Deniz & Hava Aracı" to "${VehicleType.entries.count { it != VehicleType.NONE }}",
+                                    "Kafes, Voliyer, Akvaryum & Gölet" to "${HabitatType.entries.size}",
+                                    "Dekor, Ağaç, Bitki & Şube" to "${SpeciesCatalog.sandboxItems.size + SpeciesCatalog.aquaticPlants.size + CityAndChainCatalog.chainBranches.size}",
+                                    "Şehir, Boss & Rakip İmparator" to "${CityAndChainCatalog.playableCities.size + MegaContentCatalog.rivalTycoons.size + CombatArsenalCatalog.bosses.size}"
                                 )
-                            }
-                        }
-                        val breakdown = listOf(
-                            "Kuş Türü x Genetik Mutasyon Kombinasyonu" to "${MegaContentCatalog.birdComboCount()}",
-                            "Balık Türü x Varyant Kombinasyonu" to "${MegaContentCatalog.fishComboCount()}",
-                            "3D Dünya Koleksiyon Eseri (6 Şehir)" to "${MegaContentCatalog.worldRelics.size}",
-                            "Yarışma Kategorisi & Kupa" to "${MegaContentCatalog.contestDivisions.size}",
-                            "Papağan Eğitilebilir Cümle" to "${MegaContentCatalog.parrotMasterPhrases.size}",
-                            "Kara, Deniz & Hava Aracı" to "${VehicleType.entries.count { it != VehicleType.NONE }}",
-                            "Kafes, Voliyer, Akvaryum & Gölet" to "${HabitatType.entries.size}",
-                            "Dekor, Ağaç, Bitki & Şube" to "${SpeciesCatalog.sandboxItems.size + SpeciesCatalog.aquaticPlants.size + CityAndChainCatalog.chainBranches.size}",
-                            "Şehir & Rakip İmparator" to "${CityAndChainCatalog.playableCities.size + MegaContentCatalog.rivalTycoons.size}"
-                        )
-                        breakdown.forEach { (label, count) ->
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(label, style = MaterialTheme.typography.bodyMedium)
-                                    Text(count, fontWeight = FontWeight.Bold, color = HoneyAmber)
+                                breakdown.forEach { (label, count) ->
+                                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                                            Text(count, fontWeight = FontWeight.Bold, color = HoneyAmber)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -607,6 +633,135 @@ fun PerfAndWeatherSettingsSheet(
                             onCheckedChange = { checked -> vm.updatePerfSettings { it.copy(tiltSteering = checked) } },
                             modifier = Modifier.testTag("tilt_steering_switch")
                         )
+                    }
+                }
+            }
+
+            val hud = state.hudLayout
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.OpenWith, null, tint = Color(0xFF00E5FF))
+                            Column {
+                                Text("Joystick & HUD Düzeni", fontWeight = FontWeight.Bold)
+                                Text("Buton konumlarını, boyutunu, şeffaflığını ve el düzenini özelleştir", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { vm.setHudEditMode(true) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00838F), contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("open_hud_editor_btn")
+                    ) {
+                        Icon(Icons.Rounded.OpenWith, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Ekran Üzerinde Sürükleyerek Düzenle", fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !hud.swapLeftRightHands && !hud.floatingJoystick && hud.joystickSizeDp in 98f..110f,
+                            onClick = { vm.applyHudLayoutPreset(HudControlLayoutSettings(), "Varsayılan") },
+                            label = { Text("Varsayılan") },
+                            modifier = Modifier.testTag("settings_hud_preset_default")
+                        )
+                        FilterChip(
+                            selected = hud.swapLeftRightHands,
+                            onClick = { vm.applyHudLayoutPreset(HudControlLayoutSettings.leftHandedPreset(), "Solak Düzen") },
+                            label = { Text("Solak Düzen") },
+                            modifier = Modifier.testTag("settings_hud_preset_left")
+                        )
+                        FilterChip(
+                            selected = hud.joystickSizeDp >= 125f,
+                            onClick = { vm.applyHudLayoutPreset(HudControlLayoutSettings.bigEasyPreset(), "Büyük & Rahat") },
+                            label = { Text("Büyük Butonlar") },
+                            modifier = Modifier.testTag("settings_hud_preset_big")
+                        )
+                        FilterChip(
+                            selected = hud.controlsOpacity <= 0.65f,
+                            onClick = { vm.applyHudLayoutPreset(HudControlLayoutSettings.minimalPreset(), "Minimal") },
+                            label = { Text("Minimal / Şeffaf") },
+                            modifier = Modifier.testTag("settings_hud_preset_minimal")
+                        )
+                    }
+
+                    Text("Joystick Boyutu: ${hud.joystickSizeDp.roundToInt()} dp", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = hud.joystickSizeDp,
+                        onValueChange = { v -> vm.updateHudLayout { it.copy(joystickSizeDp = v) } },
+                        valueRange = 76f..152f
+                    )
+
+                    Text("Buton Ölçeği: ${String.format("%.2fx", hud.buttonScale)}", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = hud.buttonScale,
+                        onValueChange = { v -> vm.updateHudLayout { it.copy(buttonScale = v) } },
+                        valueRange = 0.78f..1.38f
+                    )
+
+                    Text("Kontrol Şeffaflığı: %${(hud.controlsOpacity * 100f).roundToInt()}", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = hud.controlsOpacity,
+                        onValueChange = { v -> vm.updateHudLayout { it.copy(controlsOpacity = v) } },
+                        valueRange = 0.35f..1.0f
+                    )
+
+                    Text("Kamera Bakış Hassasiyeti: ${String.format("%.2fx", hud.lookSensitivity)}", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = hud.lookSensitivity,
+                        onValueChange = { v -> vm.updateHudLayout { it.copy(lookSensitivity = v) } },
+                        valueRange = 0.45f..2.25f
+                    )
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Serbest Joystick (Dokunulan Yerde)", fontWeight = FontWeight.SemiBold)
+                            Text("Sol bölgede parmağının dokunduğu noktada joystick açılır", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = hud.floatingJoystick,
+                            onCheckedChange = { checked -> vm.updateHudLayout { it.copy(floatingJoystick = checked) } },
+                            modifier = Modifier.testTag("floating_joystick_switch")
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sol / Sağ El Yer Değiştir", fontWeight = FontWeight.SemiBold)
+                            Text("Joystick ile etkileşim ve araç butonlarını ters çevir", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = hud.swapLeftRightHands,
+                            onCheckedChange = { checked -> vm.updateHudLayout { it.copy(swapLeftRightHands = checked) } },
+                            modifier = Modifier.testTag("swap_hands_switch")
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mini Haritayı Göster", fontWeight = FontWeight.SemiBold)
+                            Text("Sol üst mini radar kutusunu aç/gizle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = hud.showMinimap,
+                            onCheckedChange = { checked -> vm.updateHudLayout { it.copy(showMinimap = checked) } },
+                            modifier = Modifier.testTag("show_minimap_switch")
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { vm.resetHudLayout() },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("reset_hud_layout_btn")
+                    ) {
+                        Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Joystick & HUD Konumlarını Sıfırla")
                     }
                 }
             }

@@ -217,5 +217,7 @@ data class PlayerStateEntity(
     val zooTicketBankGold: Int = 0,
     val moonCrystals: Int = 0,
     val treasureChestsOpened: Int = 0,
+    val hudLayoutJson: String = "",
+    val combatStateJson: String = "",
     val lastSavedMs: Long = System.currentTimeMillis()
 )

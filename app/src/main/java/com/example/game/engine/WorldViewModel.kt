@@ -17,11 +17,19 @@ import com.example.game.model.ActiveIntlShipment
 import com.example.game.model.ActiveRaceState
 import com.example.game.model.ActiveTool
 import com.example.game.model.BirdPersonality
+import com.example.game.model.ActiveBossBattleState
 import com.example.game.model.BranchWorkerRole
 import com.example.game.model.CargoCrateItem
 import com.example.game.model.ChainBranchState
 import com.example.game.model.CityAndChainCatalog
 import com.example.game.model.CityCargoContract
+import com.example.game.model.CombatArsenalCatalog
+import com.example.game.model.CombatCategory
+import com.example.game.model.CombatElement
+import com.example.game.model.CombatItemDef
+import com.example.game.model.CombatLoadoutState
+import com.example.game.model.CombatMoveKind
+import com.example.game.model.CombatStateCodec
 import com.example.game.model.ContestEntryResult
 import com.example.game.model.CourierPhase
 import com.example.game.model.CourierProfile
@@ -40,6 +48,8 @@ import com.example.game.model.GraphicsPreset
 import com.example.game.model.HabitatType
 import com.example.game.model.HeistTarget
 import com.example.game.model.HeistToolType
+import com.example.game.model.HudControlLayoutSettings
+import com.example.game.model.HudLayoutCodec
 import com.example.game.model.InternationalTradePartner
 import com.example.game.model.MegaContentCatalog
 import com.example.game.model.PerfControlSettings
@@ -134,7 +144,8 @@ enum class ActivePanel {
     TERRARIUM_COMPANIONS,
     GARAGE_TUNING,
     VILLA_ZOO,
-    ADVENTURE_MINIGAMES
+    ADVENTURE_MINIGAMES,
+    COMBAT_ARENA
 }
 
 enum class CrosshairHitKind {
@@ -252,6 +263,8 @@ data class WorldUiState(
     val shopRating: Float = 4.5f,
     val toastMessage: String? = null,
     val photoMode: Boolean = false,
+    val hudEditMode: Boolean = false,
+    val hudLayout: HudControlLayoutSettings = HudControlLayoutSettings(),
     val simTimeSec: Float = 0f,
     val urgentCareCount: Int = 0,
     val vetAlertCount: Int = 0,
@@ -299,7 +312,9 @@ data class WorldUiState(
     val treasureChestsOpened: Int = 0,
     val gadgetCooldowns: Map<String, Float> = emptyMap(),
     val lastAquascapeScore: Int = 0,
-    val lastRhythmScore: Int = 0
+    val lastRhythmScore: Int = 0,
+    val combatLoadout: CombatLoadoutState = CombatLoadoutState(),
+    val activeBossBattle: ActiveBossBattleState? = null
 )
 
 @Stable
@@ -362,6 +377,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var lastEncodedReptiles: String = ""
     private var lastCompanionsRef: Set<String>? = null
     private var lastEncodedCompanions: String = ""
+    private var lastCombatLoadoutRef: CombatLoadoutState? = null
+    private var lastEncodedCombatState: String = ""
     private var treasuryFractionAcc = 0f
     private var zooTicketFractionAcc = 0f
     private var villaIncomeFractionAcc = 0f
@@ -468,6 +485,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 lastCompanionsRef = updated.ownedCompanions
                 lastEncodedCompanions = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedCompanions)
             }
+            if (updated.combatLoadout !== lastCombatLoadoutRef) {
+                lastCombatLoadoutRef = updated.combatLoadout
+                lastEncodedCombatState = CombatStateCodec.encode(updated.combatLoadout)
+            }
             val syncedPlayer = if (
                 updated.player.pendingCratesJson != lastEncodedCrates ||
                 updated.player.escapedCasesJson != lastEncodedCases ||
@@ -504,7 +525,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 updated.player.zooTicketsLevel != updated.zooTicketsLevel ||
                 updated.player.zooTicketBankGold != updated.zooTicketBankGold ||
                 updated.player.moonCrystals != updated.moonCrystals ||
-                updated.player.treasureChestsOpened != updated.treasureChestsOpened
+                updated.player.treasureChestsOpened != updated.treasureChestsOpened ||
+                updated.player.combatStateJson != lastEncodedCombatState
             ) {
                 updated.player.copy(
                     pendingCratesJson = lastEncodedCrates,
@@ -542,7 +564,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     zooTicketsLevel = updated.zooTicketsLevel,
                     zooTicketBankGold = updated.zooTicketBankGold,
                     moonCrystals = updated.moonCrystals,
-                    treasureChestsOpened = updated.treasureChestsOpened
+                    treasureChestsOpened = updated.treasureChestsOpened,
+                    combatStateJson = lastEncodedCombatState
                 )
             } else {
                 updated.player
@@ -662,6 +685,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 tiltSteering = p.tiltSteering,
                 weatherAutoCycle = p.weatherAutoCycle
             )
+            val restoredHudLayout = HudLayoutCodec.decode(p.hudLayoutJson)
             val restoredWeather = DynamicWeatherType.fromId(p.weather)
             val restoredRelics = WorldExpansionEngine.parseCsvSet(p.collectedRelicsCsv)
             val restoredTrophies = WorldExpansionEngine.parseCsvSet(p.trophiesCsv)
@@ -690,6 +714,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             val restoredReptiles = EmpireAndAdventureCatalog.parseCsvSet(p.ownedReptilesCsv)
             val restoredCompanions = EmpireAndAdventureCatalog.parseCsvSet(p.ownedCompanionsCsv)
             val restoredCompanionDef = EmpireAndAdventureCatalog.companionById(p.activeCompanionId)
+            val restoredCombatLoadout = CombatStateCodec.decode(p.combatStateJson)
             val codeCrate = loadedCrates.firstOrNull { it.needsCourierCode }
             val restoredCourier = if (codeCrate != null) {
                 CourierProfile(
@@ -726,6 +751,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     urgentCareCount = countUrgentCare(h),
                     vetAlertCount = countVetAlerts(c),
                     perfSettings = restoredPerf,
+                    hudLayout = restoredHudLayout,
                     dynamicWeather = restoredWeather,
                     auctionLots = restoredAuctions,
                     collectedRelics = restoredRelics,
@@ -759,7 +785,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     zooTicketsLevel = p.zooTicketsLevel.coerceAtLeast(1),
                     zooTicketBankGold = p.zooTicketBankGold.coerceAtLeast(0),
                     moonCrystals = p.moonCrystals.coerceAtLeast(0),
-                    treasureChestsOpened = p.treasureChestsOpened.coerceAtLeast(0)
+                    treasureChestsOpened = p.treasureChestsOpened.coerceAtLeast(0),
+                    combatLoadout = restoredCombatLoadout
                 )
             }
             onlineRepo.prefetchDefaults(c.map { it.speciesId }.distinct())
@@ -6840,6 +6867,64 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         dirtySave = true
     }
 
+    fun setHudEditMode(enabled: Boolean) {
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(
+                hudEditMode = enabled,
+                activePanel = if (enabled) ActivePanel.NONE else st.activePanel,
+                photoMode = if (enabled) false else st.photoMode,
+                toastMessage = if (enabled) {
+                    "Kontrol Düzenleyici: Parçaları sürükle, boyut/şeffaflık ayarla ve Kaydet'e bas."
+                } else {
+                    "Kontrol düzeni kaydedildi!"
+                }
+            )
+        }
+        if (!enabled) dirtySave = true
+    }
+
+    fun toggleHudEditMode() {
+        setHudEditMode(!liveRenderState.hudEditMode)
+    }
+
+    fun updateHudLayout(transform: (HudControlLayoutSettings) -> HudControlLayoutSettings) {
+        mutateState { st ->
+            val updated = transform(st.hudLayout).normalized()
+            st.copy(
+                hudLayout = updated,
+                player = st.player.copy(hudLayoutJson = HudLayoutCodec.encode(updated))
+            )
+        }
+        dirtySave = true
+    }
+
+    fun resetHudLayout() {
+        soundEngine.playUiPop()
+        val defaults = HudControlLayoutSettings()
+        mutateState { st ->
+            st.copy(
+                hudLayout = defaults,
+                player = st.player.copy(hudLayoutJson = HudLayoutCodec.encode(defaults)),
+                toastMessage = "Joystick ve HUD düzeni varsayılana sıfırlandı."
+            )
+        }
+        dirtySave = true
+    }
+
+    fun applyHudLayoutPreset(preset: HudControlLayoutSettings, label: String) {
+        soundEngine.playUiPop()
+        val normalized = preset.normalized()
+        mutateState { st ->
+            st.copy(
+                hudLayout = normalized,
+                player = st.player.copy(hudLayoutJson = HudLayoutCodec.encode(normalized)),
+                toastMessage = "Kontrol Düzeni: $label uygulandı!"
+            )
+        }
+        dirtySave = true
+    }
+
     fun setManualWeather(weather: DynamicWeatherType) {
         soundEngine.playUiPop()
         weatherCycleTimerSec = 0f
@@ -8525,6 +8610,467 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             jumpToZone(WorldZone.WEDDING_GARDEN)
             startWeddingRaid(CosmicAndNationCatalog.weddingRaids.first().id)
         }
+    }
+
+    // =========================================================================
+    // 108,000+ COMBAT ARSENAL, BOSS ARENA, FORGE, BOUNTIES & CYBER PET ARMOR
+    // =========================================================================
+
+    fun openCombatArenaPanel() {
+        openPanel(ActivePanel.COMBAT_ARENA)
+    }
+
+    fun startBossBattle(bossId: String) {
+        val boss = CombatArsenalCatalog.bossById(bossId)
+        val loadout = liveRenderState.combatLoadout
+        val armorItem = CombatArsenalCatalog.resolveById(loadout.equippedArmorId)
+        val moduleItem = CombatArsenalCatalog.resolveById(loadout.equippedModuleId)
+        val petArmor = CombatArsenalCatalog.petArmorById(loadout.equippedPetArmorId)
+        val armorForge = 1f + (loadout.forgeLevels[loadout.equippedArmorId] ?: 0) * 0.14f
+        val maxHp = (340 +
+            ((armorItem?.defensePower ?: 40) * armorForge * 3.8f).roundToInt() +
+            (moduleItem?.defensePower ?: 20) * 3 +
+            liveRenderState.player.level * 24 +
+            (petArmor?.bonusDefense ?: 0) * 3).coerceAtLeast(360)
+        val startShield = (80 +
+            ((armorItem?.defensePower ?: 40) * armorForge * 1.9f).roundToInt() +
+            (if (petArmor?.id == "pet_aegis") 65 else (petArmor?.bonusDefense ?: 0))).coerceAtLeast(80)
+
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(
+                activeBossBattle = ActiveBossBattleState(
+                    boss = boss,
+                    bossHp = boss.maxHp,
+                    bossShield = boss.shieldHp,
+                    playerHp = maxHp,
+                    playerMaxHp = maxHp,
+                    playerShield = startShield,
+                    stamina = 100,
+                    adrenaline = 20,
+                    comboCount = 0,
+                    turnNumber = 1,
+                    lastReactionName = null,
+                    lastLog = "${boss.name} (${boss.element.title}) arenaya çıktı! İpucu: ${boss.specialMechanic}"
+                ),
+                toastMessage = "ARENA SAVAŞI BAŞLADI: ${boss.name}!"
+            )
+        }
+    }
+
+    fun dismissBossBattle() {
+        soundEngine.playUiPop()
+        mutateState { it.copy(activeBossBattle = null) }
+    }
+
+    fun performCombatMove(move: CombatMoveKind) {
+        val st = liveRenderState
+        val battle = st.activeBossBattle ?: return
+        if (battle.isVictory || battle.isDefeat) return
+
+        val loadout = st.combatLoadout
+        val weapon = CombatArsenalCatalog.resolveById(loadout.equippedWeaponId)
+        val armor = CombatArsenalCatalog.resolveById(loadout.equippedArmorId)
+        val vehicle = CombatArsenalCatalog.resolveById(loadout.equippedVehicleId)
+        val mechanic = CombatArsenalCatalog.resolveById(loadout.equippedMechanicId)
+        val drone = CombatArsenalCatalog.resolveById(loadout.equippedDroneId)
+        val module = CombatArsenalCatalog.resolveById(loadout.equippedModuleId)
+        val petArmor = CombatArsenalCatalog.petArmorById(loadout.equippedPetArmorId)
+
+        if (move == CombatMoveKind.ADRENALINE_ULTIMATE && battle.adrenaline < 100) {
+            showToast("İmparatorluk Ultisi için %100 Adrenalin gerekir!")
+            return
+        }
+        val staminaDiscount = if (mechanic?.archetypeName?.contains("Gölge") == true) 5 else 0
+        val realStaminaCost = (move.staminaCost - staminaDiscount).coerceAtLeast(0)
+        if (battle.stamina < realStaminaCost) {
+            showToast("Yetersiz Stamina ($realStaminaCost gerekir)! Hızlı Saldırı veya Savuşturma yap.")
+            return
+        }
+
+        val weaponMul = 1f + (loadout.forgeLevels[loadout.equippedWeaponId] ?: 0) * 0.14f
+        val vehicleMul = 1f + (loadout.forgeLevels[loadout.equippedVehicleId] ?: 0) * 0.14f
+        val mechMul = 1f + (loadout.forgeLevels[loadout.equippedMechanicId] ?: 0) * 0.14f
+        val droneMul = 1f + (loadout.forgeLevels[loadout.equippedDroneId] ?: 0) * 0.14f
+        val armorMul = 1f + (loadout.forgeLevels[loadout.equippedArmorId] ?: 0) * 0.14f
+
+        val baseAtk = ((weapon?.attackPower ?: 42) * weaponMul +
+            (mechanic?.attackPower ?: 20) * mechMul * 0.55f +
+            (module?.attackPower ?: 15) * 0.65f +
+            (petArmor?.bonusAttack ?: 0) +
+            (st.activeCompanion?.luckBonusPct ?: 0) * 1.4f).roundToInt()
+
+        val critChance = ((weapon?.critChancePct ?: 10) +
+            (mechanic?.critChancePct ?: 8) / 2 +
+            (module?.critChancePct ?: 5) / 2 +
+            (petArmor?.bonusCritPct ?: 0)).coerceIn(8, 85)
+        val isCrit = Random.nextInt(100) < critChance
+        val critMul = if (isCrit) 1.55f else 1.0f
+        val comboMul = 1f + (battle.comboCount.coerceAtMost(10) * 0.08f)
+
+        var rawDamage = 0
+        var shieldBonusMul = 1.0f
+        var parryReduceMul = 1.0f
+        var healAmount = 0
+        var shieldGain = 0
+        var adrenalineGain = 16
+        var staminaGain = 14
+        var reactionName: String? = null
+        val logParts = mutableListOf<String>()
+
+        when (move) {
+            CombatMoveKind.QUICK_STRIKE -> {
+                rawDamage = (baseAtk * 1.10f * critMul * comboMul).roundToInt()
+                adrenalineGain = 22
+                staminaGain = 26
+                logParts += "Hızlı Saldırı"
+            }
+            CombatMoveKind.HEAVY_CLEAVE -> {
+                rawDamage = (baseAtk * 1.85f * critMul * comboMul).roundToInt()
+                shieldBonusMul = 1.80f
+                adrenalineGain = 20
+                logParts += "Ağır Parçalayıcı"
+            }
+            CombatMoveKind.PARRY_GUARD -> {
+                rawDamage = (baseAtk * 0.95f * critMul).roundToInt()
+                parryReduceMul = 0.20f
+                shieldGain = ((armor?.defensePower ?: 35) * armorMul * 1.15f).roundToInt().coerceAtLeast(32)
+                staminaGain = 28
+                adrenalineGain = 26
+                logParts += "Kusursuz Savuşturma (+$shieldGain Kalkan)"
+            }
+            CombatMoveKind.ELEMENTAL_BURST -> {
+                val wElem = weapon?.element ?: CombatElement.FIRE
+                val mElem = mechanic?.element ?: CombatElement.PLASMA
+                val rx = CombatArsenalCatalog.resolveElementalReaction(wElem, mElem)
+                val rxMul = rx?.bonusDamageMul ?: 1.38f
+                reactionName = rx?.title ?: "${wElem.title} Patlaması"
+                rawDamage = (baseAtk * 1.65f * rxMul * critMul * comboMul).roundToInt()
+                if (rx != null && rx.bonusHealPct > 0) {
+                    healAmount += (battle.playerMaxHp * rx.bonusHealPct / 100f).roundToInt()
+                }
+                adrenalineGain = 24
+                logParts += "Element Reaksiyonu: $reactionName"
+            }
+            CombatMoveKind.DRONE_SWARM -> {
+                val droneAtk = ((drone?.attackPower ?: 34) * droneMul * 2.15f + (petArmor?.bonusAttack ?: 0) * 1.5f).roundToInt()
+                rawDamage = ((baseAtk * 0.72f + droneAtk) * critMul).roundToInt()
+                healAmount += ((drone?.defensePower ?: 20) * droneMul * 1.25f).roundToInt().coerceAtLeast(28) +
+                    (if (petArmor?.id == "pet_medic") 18 else 0)
+                shieldGain += 24
+                adrenalineGain = 22
+                logParts += "Dron & Pet Desteği (+$healAmount HP)"
+            }
+            CombatMoveKind.VEHICLE_STRIKE -> {
+                val vehAtk = ((vehicle?.attackPower ?: 70) * vehicleMul * 2.45f).roundToInt()
+                rawDamage = ((baseAtk * 0.85f + vehAtk) * critMul).roundToInt()
+                shieldBonusMul = 1.65f
+                shieldGain += ((vehicle?.defensePower ?: 40) * vehicleMul * 0.45f).roundToInt()
+                adrenalineGain = 28
+                logParts += "${vehicle?.archetypeName ?: "Savaş Aracı"} Salvosu"
+            }
+            CombatMoveKind.ADRENALINE_ULTIMATE -> {
+                val vehPart = ((vehicle?.attackPower ?: 70) * vehicleMul * 1.4f).roundToInt()
+                rawDamage = ((baseAtk * 2.9f + vehPart) * critMul * comboMul).roundToInt()
+                healAmount += (battle.playerMaxHp * 0.14f).roundToInt()
+                shieldGain += 60
+                adrenalineGain = 0
+                logParts += "İMPARATORLUK ULTİSİ"
+            }
+        }
+
+        // Passive Drone & Companion auto-assist every turn
+        val droneAssist = ((drone?.attackPower ?: 24) * droneMul * 0.42f).roundToInt().coerceAtLeast(8)
+        rawDamage += droneAssist
+        if (isCrit) logParts += "KRİTİK!"
+
+        // Apply damage to Boss Shield first, then Boss HP
+        var nextBossShield = battle.bossShield
+        var nextBossHp = battle.bossHp
+        if (nextBossShield > 0) {
+            val shieldDmg = (rawDamage * shieldBonusMul).roundToInt()
+            if (shieldDmg >= nextBossShield) {
+                val overflow = ((shieldDmg - nextBossShield) / shieldBonusMul).roundToInt().coerceAtLeast(0)
+                nextBossShield = 0
+                nextBossHp = (nextBossHp - overflow).coerceAtLeast(0)
+                logParts += "Boss Kalkanı Kırıldı!"
+            } else {
+                nextBossShield -= shieldDmg
+            }
+        } else {
+            nextBossHp = (nextBossHp - rawDamage).coerceAtLeast(0)
+        }
+
+        val nextStamina = (battle.stamina - realStaminaCost + staminaGain).coerceIn(0, 100)
+        val nextAdrenaline = if (move == CombatMoveKind.ADRENALINE_ULTIMATE) 0 else (battle.adrenaline + adrenalineGain).coerceIn(0, 100)
+        val nextCombo = if (move == CombatMoveKind.PARRY_GUARD) battle.comboCount + 1 else (battle.comboCount + 1).coerceAtMost(15)
+
+        if (nextBossHp <= 0) {
+            val boss = battle.boss
+            val rankTier = CombatArsenalCatalog.rankForPoints(loadout.arenaPoints)
+            val bonusGold = (boss.rewardGold * (1f + rankTier.goldBonusPct / 100f)).roundToInt()
+            val nextArenaPts = loadout.arenaPoints + 45 + boss.stage * 18
+            val nextLoadout = loadout.copy(
+                arenaPoints = nextArenaPts,
+                bossesDefeated = loadout.bossesDefeated + 1,
+                lootChestsPending = loadout.lootChestsPending + 1,
+                totalDamageDealt = loadout.totalDamageDealt + rawDamage
+            )
+            soundEngine.playCoinChime()
+            mutateState { cur ->
+                cur.copy(
+                    combatLoadout = nextLoadout,
+                    moonCrystals = cur.moonCrystals + boss.rewardCrystals,
+                    player = cur.player.copy(
+                        gold = cur.player.gold + bonusGold,
+                        xp = cur.player.xp + boss.rewardXp,
+                        reputation = cur.player.reputation + 5 + boss.stage
+                    ),
+                    activeBossBattle = battle.copy(
+                        bossHp = 0,
+                        bossShield = 0,
+                        stamina = nextStamina,
+                        adrenaline = nextAdrenaline,
+                        comboCount = nextCombo,
+                        turnNumber = battle.turnNumber + 1,
+                        lastReactionName = reactionName,
+                        isVictory = true,
+                        lastLog = "ZAFER! ${boss.name} yenildi! +$bonusGold Altın, +${boss.rewardCrystals} Ay Kristali, +1 Ganimet Sandığı!"
+                    ),
+                    toastMessage = "BOSS ZAFERİ: ${boss.name} (+$bonusGold Altın)"
+                )
+            }
+            dirtySave = true
+            return
+        }
+
+        // Boss Counterattack mitigated by Defense & Parry
+        val defMitigation = ((armor?.defensePower ?: 36) * armorMul * 0.42f + (petArmor?.bonusDefense ?: 0) * 0.4f).roundToInt()
+        val bossRaw = ((battle.boss.attackDamage - defMitigation).coerceAtLeast(8) * parryReduceMul).roundToInt().coerceAtLeast(4)
+        var nextPlayerShield = (battle.playerShield + shieldGain).coerceAtMost(battle.playerMaxHp)
+        var nextPlayerHp = (battle.playerHp + healAmount).coerceAtMost(battle.playerMaxHp)
+        if (nextPlayerShield >= bossRaw) {
+            nextPlayerShield -= bossRaw
+        } else {
+            val hpLoss = bossRaw - nextPlayerShield
+            nextPlayerShield = 0
+            nextPlayerHp = (nextPlayerHp - hpLoss).coerceAtLeast(0)
+        }
+
+        val defeated = nextPlayerHp <= 0
+        if (defeated) {
+            soundEngine.playUiPop()
+        } else {
+            soundEngine.playUiPop()
+        }
+
+        val updatedLoadout = loadout.copy(totalDamageDealt = loadout.totalDamageDealt + rawDamage)
+        mutateState { cur ->
+            cur.copy(
+                combatLoadout = updatedLoadout,
+                activeBossBattle = battle.copy(
+                    bossHp = nextBossHp,
+                    bossShield = nextBossShield,
+                    playerHp = nextPlayerHp,
+                    playerShield = nextPlayerShield,
+                    stamina = nextStamina,
+                    adrenaline = nextAdrenaline,
+                    comboCount = if (defeated) 0 else nextCombo,
+                    turnNumber = battle.turnNumber + 1,
+                    lastReactionName = reactionName,
+                    isDefeat = defeated,
+                    lastLog = if (defeated) {
+                        "Yenildin! Cephanelikten daha güçlü zırh/silah kuşan veya Demirci yükseltmesi yap."
+                    } else {
+                        "${logParts.joinToString(" • ")}: -$rawDamage hasar! Boss saldırısı: -$bossRaw"
+                    }
+                )
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyOrEquipCombatItem(item: CombatItemDef) {
+        val st = liveRenderState
+        val loadout = st.combatLoadout
+        val alreadyOwned = item.id in loadout.ownedItemIds
+        if (!alreadyOwned) {
+            if (!st.player.creativeMode && st.player.level < item.minLevel) {
+                showToast("Bu ekipman için Seviye ${item.minLevel} gerekir (Mevcut Sv.${st.player.level})!")
+                return
+            }
+            val cost = if (st.player.creativeMode) 0 else item.priceGold
+            if (st.player.gold < cost) {
+                showToast("${item.name} için $cost Altın gerekiyor!")
+                return
+            }
+            soundEngine.playCoinChime()
+            val equipped = equipSlotOnLoadout(loadout.copy(ownedItemIds = loadout.ownedItemIds + item.id), item)
+            mutateState { cur ->
+                cur.copy(
+                    combatLoadout = equipped,
+                    player = cur.player.copy(gold = cur.player.gold - cost, xp = cur.player.xp + 22),
+                    toastMessage = "${item.name} satın alındı ve kuşanıldı! (Güç ${item.totalPower})"
+                )
+            }
+            dirtySave = true
+        } else {
+            soundEngine.playUiPop()
+            val equipped = equipSlotOnLoadout(loadout, item)
+            mutateState { cur ->
+                cur.copy(
+                    combatLoadout = equipped,
+                    toastMessage = "Kuşanıldı: ${item.name} (${item.category.shortLabel})"
+                )
+            }
+            dirtySave = true
+        }
+    }
+
+    private fun equipSlotOnLoadout(loadout: CombatLoadoutState, item: CombatItemDef): CombatLoadoutState =
+        when (item.category) {
+            CombatCategory.WEAPON -> loadout.copy(equippedWeaponId = item.id)
+            CombatCategory.ARMOR -> loadout.copy(equippedArmorId = item.id)
+            CombatCategory.VEHICLE -> loadout.copy(equippedVehicleId = item.id)
+            CombatCategory.MECHANIC -> loadout.copy(equippedMechanicId = item.id)
+            CombatCategory.DRONE -> loadout.copy(equippedDroneId = item.id)
+            CombatCategory.MODULE -> loadout.copy(equippedModuleId = item.id)
+        }
+
+    fun forgeUpgradeCombatSlot(category: CombatCategory) {
+        val st = liveRenderState
+        val loadout = st.combatLoadout
+        val targetId = when (category) {
+            CombatCategory.WEAPON -> loadout.equippedWeaponId
+            CombatCategory.ARMOR -> loadout.equippedArmorId
+            CombatCategory.VEHICLE -> loadout.equippedVehicleId
+            CombatCategory.MECHANIC -> loadout.equippedMechanicId
+            CombatCategory.DRONE -> loadout.equippedDroneId
+            CombatCategory.MODULE -> loadout.equippedModuleId
+        }
+        val curLv = loadout.forgeLevels[targetId] ?: 0
+        if (curLv >= 15) {
+            showToast("${category.shortLabel} zaten maksimum Demirci +15 seviyesinde!")
+            return
+        }
+        val costGold = if (st.player.creativeMode) 0 else 280 * (curLv + 1)
+        if (st.player.gold < costGold) {
+            showToast("Demirci +${curLv + 1} için $costGold Altın gerekir!")
+            return
+        }
+        soundEngine.playCoinChime()
+        val itemName = CombatArsenalCatalog.resolveById(targetId)?.name ?: category.shortLabel
+        val nextLoadout = loadout.copy(forgeLevels = loadout.forgeLevels + (targetId to (curLv + 1)))
+        mutateState { cur ->
+            cur.copy(
+                combatLoadout = nextLoadout,
+                player = cur.player.copy(gold = cur.player.gold - costGold, xp = cur.player.xp + 30),
+                toastMessage = "DEMİRCİ BAŞARILI: $itemName +${curLv + 1} (+%${(curLv + 1) * 14} Güç)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun claimBountyContract(contractId: String) {
+        val st = liveRenderState
+        val loadout = st.combatLoadout
+        val contract = CombatArsenalCatalog.bountyContracts.firstOrNull { it.id == contractId } ?: return
+        if (contractId in loadout.bountiesClaimed) {
+            showToast("Bu ödül avı kontratı zaten tamamlandı!")
+            return
+        }
+        if (loadout.bossesDefeated < contract.requiredWins) {
+            showToast("Bu kontrat için ${contract.requiredWins} Boss zaferi gerekir (Mevcut: ${loadout.bossesDefeated})!")
+            return
+        }
+        soundEngine.playCoinChime()
+        val nextLoadout = loadout.copy(
+            bountiesClaimed = loadout.bountiesClaimed + contractId,
+            arenaPoints = loadout.arenaPoints + 80
+        )
+        mutateState { cur ->
+            cur.copy(
+                combatLoadout = nextLoadout,
+                moonCrystals = cur.moonCrystals + contract.rewardCrystals,
+                player = cur.player.copy(
+                    gold = cur.player.gold + contract.rewardGold,
+                    xp = cur.player.xp + contract.rewardXp,
+                    reputation = cur.player.reputation + 8
+                ),
+                toastMessage = "ÖDÜL AVI ALINDI: ${contract.targetName} (+${contract.rewardGold} Altın, +${contract.rewardCrystals} Kristal)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyOrEquipPetArmor(armorId: String) {
+        val st = liveRenderState
+        val loadout = st.combatLoadout
+        val def = CombatArsenalCatalog.petArmorById(armorId) ?: return
+        if (armorId in loadout.ownedPetArmors) {
+            soundEngine.playUiPop()
+            mutateState { cur ->
+                cur.copy(
+                    combatLoadout = cur.combatLoadout.copy(equippedPetArmorId = armorId),
+                    toastMessage = "Siber Pet Zırhı kuşanıldı: ${def.name}"
+                )
+            }
+            dirtySave = true
+            return
+        }
+        val cost = if (st.player.creativeMode) 0 else def.priceGold
+        if (st.player.gold < cost) {
+            showToast("${def.name} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { cur ->
+            cur.copy(
+                combatLoadout = cur.combatLoadout.copy(
+                    ownedPetArmors = cur.combatLoadout.ownedPetArmors + armorId,
+                    equippedPetArmorId = armorId
+                ),
+                player = cur.player.copy(gold = cur.player.gold - cost, xp = cur.player.xp + 35),
+                toastMessage = "SİBER PET ZIRHI AÇILDI: ${def.name}!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun openCombatLootChest() {
+        val st = liveRenderState
+        val loadout = st.combatLoadout
+        if (loadout.lootChestsPending <= 0) {
+            showToast("Açılacak Ganimet Sandığı yok! Boss yenerek sandık kazan.")
+            return
+        }
+        val catIdx = Random.nextInt(CombatCategory.entries.size)
+        val archIdx = Random.nextInt(CombatArsenalCatalog.ARCHETYPES_PER_CAT)
+        val matIdx = Random.nextInt(6, CombatArsenalCatalog.MATERIALS_COUNT)
+        val elemIdx = Random.nextInt(CombatArsenalCatalog.ELEMENTS_COUNT)
+        val rankRoll = Random.nextInt(100)
+        val rankIdx = when {
+            rankRoll >= 90 -> 4
+            rankRoll >= 70 -> 3
+            rankRoll >= 38 -> 2
+            else -> 1
+        }
+        val rewardId = "cbt_${catIdx}_${archIdx}_${matIdx}_${elemIdx}_${rankIdx}"
+        val item = CombatArsenalCatalog.resolveById(rewardId) ?: CombatArsenalCatalog.itemAt(0)
+        val bonusGold = 180 + rankIdx * 160
+        soundEngine.playCoinChime()
+        mutateState { cur ->
+            cur.copy(
+                combatLoadout = cur.combatLoadout.copy(
+                    lootChestsPending = (cur.combatLoadout.lootChestsPending - 1).coerceAtLeast(0),
+                    ownedItemIds = cur.combatLoadout.ownedItemIds + item.id
+                ),
+                moonCrystals = cur.moonCrystals + (rankIdx.coerceAtLeast(1)),
+                player = cur.player.copy(gold = cur.player.gold + bonusGold, xp = cur.player.xp + 45),
+                toastMessage = "SANDIK GANİMETİ: ${item.name} + $bonusGold Altın!"
+            )
+        }
+        dirtySave = true
     }
 
     private fun computeStoryProgressFor(

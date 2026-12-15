@@ -10,6 +10,7 @@ import com.example.game.data.CreatureEntity
 import com.example.game.data.EggFryEntity
 import com.example.game.data.HabitatEntity
 import com.example.game.data.SandboxTileEntity
+import com.example.game.engine.ActivePanel
 import com.example.game.engine.ParticlePool
 import com.example.game.engine.WorldUiState
 import com.example.game.model.ActiveTool
@@ -18,6 +19,7 @@ import com.example.game.model.CosmicAndNationCatalog
 import com.example.game.model.CourierPhase
 import com.example.game.model.DynamicWeatherType
 import com.example.game.model.EmpireAndAdventureCatalog
+import com.example.game.model.GraphicsPreset
 import com.example.game.model.HabitatType
 import com.example.game.model.MegaContentCatalog
 import com.example.game.model.MythicCompanionDef
@@ -162,6 +164,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private var adaptiveResMul = 1.0f
     private var slowFrameStreak = 0
     private var fastFrameStreak = 0
+    private var onlineTexCheckCounter = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         boundVboId = -1
@@ -483,8 +486,11 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         } else 0f
         val skyBrightMul = (weather.skyDarken + stormLightning).coerceIn(0.45f, 1.25f)
 
+        val modalOpen = state.activePanel != ActivePanel.NONE
         textures.resetBindCache()
-        textures.checkOnlineTextureUpdates()
+        if ((onlineTexCheckCounter++ % 30) == 0) {
+            textures.checkOnlineTextureUpdates()
+        }
         boundVboId = -1
         attribsEnabled = false
         cachedTintR = -1f
@@ -798,52 +804,54 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             )
         }
 
-        // Parked Police Patrol Car outside Polis Karakolu (-38.0, 8.6)
-        if (isVisible(-38.0f, 8.6f, 2.6f, camX, camZ, lookX, lookZ, 38f * drawScale)) {
-            drawPoliceCruiser3D(x = -38.0f, z = 8.6f, time = state.simTimeSec, yawDeg = 90f)
-        }
-
-        // Active Cruising Police Patrol Car looping along South Boulevard
-        val patrolSpeed = if (state.activeThief != null) 10.5f else 6.8f
-        val patrolSpan = 160f // -65 .. +95
-        val patrolMod = (state.simTimeSec * patrolSpeed) % (patrolSpan * 2f)
-        val patrolEast = patrolMod < patrolSpan
-        val patrolX = if (patrolEast) (-65f + patrolMod) else (95f - (patrolMod - patrolSpan))
-        val patrolZ = if (patrolEast) 9.2f else 6.6f
-        val patrolYaw = if (patrolEast) 90f else -90f
-        if (isVisible(patrolX, patrolZ, 3.0f, camX, camZ, lookX, lookZ, 56f * drawScale)) {
-            drawPoliceCruiser3D(x = patrolX, z = patrolZ, time = state.simTimeSec, yawDeg = patrolYaw)
-        }
-
-        // Live Cycling 3D Boulevard Traffic Lights
-        for (tl in com.example.game.engine.WorldExpansionEngine.boulevardTrafficLights) {
-            if (isVisible(tl.x, tl.z, 4.5f, camX, camZ, lookX, lookZ, 68f * drawScale)) {
-                drawTrafficLight3D(tl.x, tl.z, tl.phaseOffsetSec, state.simTimeSec)
+        if (!indoorFarSkip) {
+            // Parked Police Patrol Car outside Polis Karakolu (-38.0, 8.6)
+            if (isVisible(-38.0f, 8.6f, 2.6f, camX, camZ, lookX, lookZ, 38f * drawScale)) {
+                drawPoliceCruiser3D(x = -38.0f, z = 8.6f, time = state.simTimeSec, yawDeg = 90f)
             }
-        }
 
-        // Open-Sea Coral Reefs & Dive Buoy Spots
-        for ((spotIdx, spot) in com.example.game.engine.WorldExpansionEngine.coralDiveSpots.withIndex()) {
-            if (isVisible(spot.first, spot.second, 6.5f, camX, camZ, lookX, lookZ, 84f * drawScale)) {
-                drawCoralReefSpot3D(spot.first, spot.second, state.simTimeSec, weather.waveAmpMul, spotIdx)
+            // Active Cruising Police Patrol Car looping along South Boulevard
+            val patrolSpeed = if (state.activeThief != null) 10.5f else 6.8f
+            val patrolSpan = 160f // -65 .. +95
+            val patrolMod = (state.simTimeSec * patrolSpeed) % (patrolSpan * 2f)
+            val patrolEast = patrolMod < patrolSpan
+            val patrolX = if (patrolEast) (-65f + patrolMod) else (95f - (patrolMod - patrolSpan))
+            val patrolZ = if (patrolEast) 9.2f else 6.6f
+            val patrolYaw = if (patrolEast) 90f else -90f
+            if (isVisible(patrolX, patrolZ, 3.0f, camX, camZ, lookX, lookZ, 56f * drawScale)) {
+                drawPoliceCruiser3D(x = patrolX, z = patrolZ, time = state.simTimeSec, yawDeg = patrolYaw)
             }
-        }
 
-        // City Bank & Jewelry Vault (-32.0, -2.2), Trade Port (49.5, 12.2), Airport Helipad (-32.5, 12.0)
-        if (isVisible(-32.0f, -2.2f, 5.5f, camX, camZ, lookX, lookZ, 64f * drawScale)) {
-            drawBankVaultLandmark3D(-32.0f, -2.2f, state.simTimeSec)
-        }
-        if (isVisible(49.5f, 13.5f, 8.0f, camX, camZ, lookX, lookZ, 76f * drawScale)) {
-            drawTradePortLandmark3D(49.5f, 12.2f, state.simTimeSec, weather.waveAmpMul)
-        }
-        if (isVisible(-32.5f, 12.0f, 7.5f, camX, camZ, lookX, lookZ, 76f * drawScale)) {
-            drawHelipadLandmark3D(-32.5f, 12.0f, state.simTimeSec)
-        }
+            // Live Cycling 3D Boulevard Traffic Lights
+            for (tl in com.example.game.engine.WorldExpansionEngine.boulevardTrafficLights) {
+                if (isVisible(tl.x, tl.z, 4.5f, camX, camZ, lookX, lookZ, 68f * drawScale)) {
+                    drawTrafficLight3D(tl.x, tl.z, tl.phaseOffsetSec, state.simTimeSec)
+                }
+            }
 
-        // International Airport Sky Departure Gate (-116, 10, -57) & Terminal Boarding Beacon (-112, -57)
-        if (isVisible(-114f, -57f, 10f, camX, camZ, lookX, lookZ, 115f * drawScale)) {
-            drawSkyDepartureGate3D(-116.0f, 10.0f, -57.0f, state.simTimeSec)
-            drawAirportBoardingMarker3D(-112.0f, -57.0f, state.simTimeSec)
+            // Open-Sea Coral Reefs & Dive Buoy Spots
+            for ((spotIdx, spot) in com.example.game.engine.WorldExpansionEngine.coralDiveSpots.withIndex()) {
+                if (isVisible(spot.first, spot.second, 6.5f, camX, camZ, lookX, lookZ, 84f * drawScale)) {
+                    drawCoralReefSpot3D(spot.first, spot.second, state.simTimeSec, weather.waveAmpMul, spotIdx)
+                }
+            }
+
+            // City Bank & Jewelry Vault (-32.0, -2.2), Trade Port (49.5, 12.2), Airport Helipad (-32.5, 12.0)
+            if (isVisible(-32.0f, -2.2f, 5.5f, camX, camZ, lookX, lookZ, 64f * drawScale)) {
+                drawBankVaultLandmark3D(-32.0f, -2.2f, state.simTimeSec)
+            }
+            if (isVisible(49.5f, 13.5f, 8.0f, camX, camZ, lookX, lookZ, 76f * drawScale)) {
+                drawTradePortLandmark3D(49.5f, 12.2f, state.simTimeSec, weather.waveAmpMul)
+            }
+            if (isVisible(-32.5f, 12.0f, 7.5f, camX, camZ, lookX, lookZ, 76f * drawScale)) {
+                drawHelipadLandmark3D(-32.5f, 12.0f, state.simTimeSec)
+            }
+
+            // International Airport Sky Departure Gate (-116, 10, -57) & Terminal Boarding Beacon (-112, -57)
+            if (isVisible(-114f, -57f, 10f, camX, camZ, lookX, lookZ, 115f * drawScale)) {
+                drawSkyDepartureGate3D(-116.0f, 10.0f, -57.0f, state.simTimeSec)
+                drawAirportBoardingMarker3D(-112.0f, -57.0f, state.simTimeSec)
+            }
         }
 
         // Presidential Palace / White House Dynamic Guards & Governed Beacon (X=82, Z=-150)
@@ -1008,9 +1016,13 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
         }
 
-        // Bobbing Harbor Fishing Boat, Sailboat & Lighthouse Lantern Core + Open-Sea Ship Fleet
-        drawHarborBoatsAndBeacon(state.simTimeSec, camX, camZ, lookX, lookZ, isNight, isSunset, weather.waveAmpMul, drawScale)
-        drawSeaShipFleet(state.simTimeSec, camX, camZ, lookX, lookZ, weather.waveAmpMul, drawScale, detailSqScale)
+        // Bobbing Harbor Fishing Boat, Sailboat & Lighthouse Lantern Core + Open-Sea Ship Fleet (skipped indoors)
+        if (!indoorFarSkip) {
+            drawHarborBoatsAndBeacon(state.simTimeSec, camX, camZ, lookX, lookZ, isNight, isSunset, weather.waveAmpMul, drawScale)
+            if (!modalOpen) {
+                drawSeaShipFleet(state.simTimeSec, camX, camZ, lookX, lookZ, weather.waveAmpMul, drawScale, detailSqScale)
+            }
+        }
 
         // Lively Neighborhood Pedestrians patrolling across the XL boulevard (West Plaza <-> East Vet Clinic)
         val p1Cycle = (state.simTimeSec * 1.12f) % 80f
@@ -1081,13 +1093,13 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             )
         }
 
-        // Dense Metropolis Sidewalk Crowds (preset + adaptive scaled count, frustum + distance culled, skipped indoors)
-        val crowdCap = if (indoorFarSkip) 0 else (CITY_CROWD_ROUTES.size * preset.crowdScale * adaptiveQuality).toInt().coerceIn(3, CITY_CROWD_ROUTES.size)
+        // Dense Metropolis Sidewalk Crowds (preset + adaptive scaled count, frustum + distance culled, skipped indoors/modals)
+        val crowdCap = if (indoorFarSkip || modalOpen) 0 else (CITY_CROWD_ROUTES.size * preset.crowdScale * adaptiveQuality).toInt().coerceIn(1, CITY_CROWD_ROUTES.size)
         for (i in 0 until crowdCap) {
             val cr = CITY_CROWD_ROUTES[i]
             val dxSpan = cr.x2 - cr.x1
             val dzSpan = cr.z2 - cr.z1
-            val len = sqrt(dxSpan * dxSpan + dzSpan * dzSpan).coerceAtLeast(1f)
+            val len = cr.routeLen
             val travelSec = len / cr.speed
             val doubleCycle = travelSec * 2f
             val tMod = (state.simTimeSec + cr.phase) % doubleCycle
@@ -1123,12 +1135,12 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // Live Moving Avenue & Boulevard City Traffic + Red-Light Braking + Parked Street Vehicles
         val dtTraffic = if (lastTrafficStepTime < 0f) 0.016f else (state.simTimeSec - lastTrafficStepTime).coerceIn(0f, 0.09f)
         lastTrafficStepTime = state.simTimeSec
-        val trafficCap = if (indoorFarSkip) 0 else (CITY_TRAFFIC_ROUTES.size * preset.trafficScale * adaptiveQuality).toInt().coerceIn(3, CITY_TRAFFIC_ROUTES.size)
+        val trafficCap = if (indoorFarSkip || modalOpen) 0 else (CITY_TRAFFIC_ROUTES.size * preset.trafficScale * adaptiveQuality).toInt().coerceIn(1, CITY_TRAFFIC_ROUTES.size)
         for (i in 0 until trafficCap) {
             val tr = CITY_TRAFFIC_ROUTES[i]
             val dxSpan = tr.x2 - tr.x1
             val dzSpan = tr.z2 - tr.z1
-            val len = sqrt(dxSpan * dxSpan + dzSpan * dzSpan).coerceAtLeast(1f)
+            val len = tr.routeLen
             if (trafficDist[i] < 0f) trafficDist[i] = tr.phase % len
             val curProg = (trafficDist[i] / len).coerceIn(0f, 1f)
             val curX = tr.x1 + dxSpan * curProg
@@ -1701,27 +1713,33 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             drawPrimitive(unitCylinderLow, police.worldX, 0.015f, police.worldZ, 0.80f, 0.015f, 0.80f, Color.Black, alpha = 0.28f)
         }
         // Soft Ground Contact Shadows under Moving Traffic, Patrol Cruiser, Parked Cars & Garden Props
-        for (i in 0 until trafficCap) {
-            val tr = CITY_TRAFFIC_ROUTES[i]
-            val dxSpan = tr.x2 - tr.x1
-            val dzSpan = tr.z2 - tr.z1
-            val len = sqrt(dxSpan * dxSpan + dzSpan * dzSpan).coerceAtLeast(1f)
-            val prog = (trafficDist[i].coerceAtLeast(0f) / len).coerceIn(0f, 1f)
-            val vx = tr.x1 + dxSpan * prog
-            val vz = tr.z1 + dzSpan * prog
-            if (!isVisible(vx, vz, 2.4f, camX, camZ, lookX, lookZ, 34f * drawScale)) continue
-            val isLong = tr.vehicle == VehicleType.CONTAINER_HAULER || tr.vehicle == VehicleType.PANEL_VAN
-            val sx = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) (if (isLong) 5.2f else 3.8f) else 2.2f
-            val sz = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) 2.2f else (if (isLong) 5.2f else 3.8f)
-            drawPrimitive(unitCylinderLow, vx, 0.025f, vz, sx, 0.014f, sz, Color.Black, alpha = 0.24f)
-        }
-        if (isVisible(patrolX, patrolZ, 2.4f, camX, camZ, lookX, lookZ, 40f * drawScale)) {
-            drawPrimitive(unitCylinderLow, patrolX, 0.025f, patrolZ, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.26f)
-        }
-        if (isVisible(-38.0f, 8.6f, 2.4f, camX, camZ, lookX, lookZ, 32f * drawScale)) {
-            drawPrimitive(unitCylinderLow, -38.0f, 0.025f, 8.6f, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.24f)
-        }
-        if (!indoorFarSkip) {
+        val renderContactShadows = !modalOpen && preset != GraphicsPreset.TURBO && preset != GraphicsPreset.ECO && adaptiveQuality >= 0.76f
+        if (renderContactShadows && !indoorFarSkip) {
+            for (i in 0 until trafficCap) {
+                val tr = CITY_TRAFFIC_ROUTES[i]
+                val dxSpan = tr.x2 - tr.x1
+                val dzSpan = tr.z2 - tr.z1
+                val len = tr.routeLen
+                val prog = (trafficDist[i].coerceAtLeast(0f) / len).coerceIn(0f, 1f)
+                val vx = tr.x1 + dxSpan * prog
+                val vz = tr.z1 + dzSpan * prog
+                if (!isVisible(vx, vz, 2.4f, camX, camZ, lookX, lookZ, 34f * drawScale)) continue
+                val isLong = tr.vehicle == VehicleType.CONTAINER_HAULER || tr.vehicle == VehicleType.PANEL_VAN
+                val sx = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) (if (isLong) 5.2f else 3.8f) else 2.2f
+                val sz = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) 2.2f else (if (isLong) 5.2f else 3.8f)
+                drawPrimitive(unitCylinderLow, vx, 0.025f, vz, sx, 0.014f, sz, Color.Black, alpha = 0.24f)
+            }
+            val pSpeed = if (state.activeThief != null) 10.5f else 6.8f
+            val pMod = (state.simTimeSec * pSpeed) % 320f
+            val pEast = pMod < 160f
+            val pX = if (pEast) (-65f + pMod) else (95f - (pMod - 160f))
+            val pZ = if (pEast) 9.2f else 6.6f
+            if (isVisible(pX, pZ, 2.4f, camX, camZ, lookX, lookZ, 40f * drawScale)) {
+                drawPrimitive(unitCylinderLow, pX, 0.025f, pZ, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.26f)
+            }
+            if (isVisible(-38.0f, 8.6f, 2.4f, camX, camZ, lookX, lookZ, 32f * drawScale)) {
+                drawPrimitive(unitCylinderLow, -38.0f, 0.025f, 8.6f, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.24f)
+            }
             for (i in PARKED_CITY_CARS.indices) {
                 val pc = PARKED_CITY_CARS[i]
                 if (isVisible(pc.x, pc.z, 2.2f, camX, camZ, lookX, lookZ, 28f * drawScale)) {
@@ -1729,11 +1747,13 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 }
             }
         }
-        for (tile in state.tiles.values) {
-            val tx = tile.gridX.toFloat()
-            val tz = tile.gridY.toFloat()
-            if (isVisible(tx, tz, 1.8f, camX, camZ, lookX, lookZ, 22f * drawScale)) {
-                drawPrimitive(unitCylinderLow, tx, 0.014f, tz, 1.65f, 0.012f, 1.65f, Color.Black, alpha = 0.20f)
+        if (renderContactShadows) {
+            for (tile in state.tiles.values) {
+                val tx = tile.gridX.toFloat()
+                val tz = tile.gridY.toFloat()
+                if (isVisible(tx, tz, 1.8f, camX, camZ, lookX, lookZ, 22f * drawScale)) {
+                    drawPrimitive(unitCylinderLow, tx, 0.014f, tz, 1.65f, 0.012f, 1.65f, Color.Black, alpha = 0.20f)
+                }
             }
         }
 
@@ -4956,13 +4976,17 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             val x1: Float, val z1: Float, val x2: Float, val z2: Float,
             val yawFwd: Float, val yawBack: Float, val speed: Float, val phase: Float,
             val shirt: Color, val pants: Color, val hair: Color, val hasBag: Boolean = false
-        )
+        ) {
+            val routeLen: Float = sqrt((x2 - x1) * (x2 - x1) + (z2 - z1) * (z2 - z1)).coerceAtLeast(1f)
+        }
 
         private data class TrafficRoute(
             val vehicle: VehicleType,
             val x1: Float, val z1: Float, val x2: Float, val z2: Float,
             val yawDeg: Float, val speed: Float, val phase: Float
-        )
+        ) {
+            val routeLen: Float = sqrt((x2 - x1) * (x2 - x1) + (z2 - z1) * (z2 - z1)).coerceAtLeast(1f)
+        }
 
         private data class ParkedCarSpec(
             val vehicle: VehicleType,

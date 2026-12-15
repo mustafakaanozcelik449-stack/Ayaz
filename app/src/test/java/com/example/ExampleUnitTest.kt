@@ -885,4 +885,127 @@ class ExampleUnitTest {
       emp.empireRankFor(reputation = 250, governedCountriesCount = 12)
     )
   }
+
+  @Test
+  fun hudControlLayout_codecAndPresets_roundTripSafely() {
+    val custom = com.example.game.model.HudControlLayoutSettings(
+      joystickSizeDp = 136f,
+      controlsOpacity = 0.62f,
+      buttonScale = 1.24f,
+      lookSensitivity = 1.65f,
+      floatingJoystick = true,
+      swapLeftRightHands = true,
+      showMinimap = false,
+      joystickOffsetX = 48f,
+      joystickOffsetY = -36f,
+      utilityOffsetX = -18f,
+      utilityOffsetY = 24f,
+      actionOffsetX = -60f,
+      actionOffsetY = -44f,
+      minimapOffsetX = 95f,
+      minimapOffsetY = 40f
+    )
+    val encoded = com.example.game.model.HudLayoutCodec.encode(custom)
+    val decoded = com.example.game.model.HudLayoutCodec.decode(encoded)
+    assertEquals(136f, decoded.joystickSizeDp, 0.01f)
+    assertEquals(0.62f, decoded.controlsOpacity, 0.01f)
+    assertEquals(1.24f, decoded.buttonScale, 0.01f)
+    assertEquals(1.65f, decoded.lookSensitivity, 0.01f)
+    assertTrue(decoded.floatingJoystick)
+    assertTrue(decoded.swapLeftRightHands)
+    assertEquals(false, decoded.showMinimap)
+    assertEquals(48f, decoded.joystickOffsetX, 0.01f)
+    assertEquals(-36f, decoded.joystickOffsetY, 0.01f)
+    assertEquals(-60f, decoded.actionOffsetX, 0.01f)
+
+    // Out-of-bounds values must clamp cleanly
+    val clamped = com.example.game.model.HudControlLayoutSettings(
+      joystickSizeDp = 999f,
+      controlsOpacity = 0.01f,
+      buttonScale = 9.0f,
+      lookSensitivity = 0.05f
+    ).normalized()
+    assertEquals(152f, clamped.joystickSizeDp, 0.01f)
+    assertEquals(0.35f, clamped.controlsOpacity, 0.01f)
+    assertEquals(1.38f, clamped.buttonScale, 0.01f)
+    assertEquals(0.45f, clamped.lookSensitivity, 0.01f)
+
+    assertTrue(com.example.game.model.HudControlLayoutSettings.leftHandedPreset().swapLeftRightHands)
+    assertTrue(com.example.game.model.HudControlLayoutSettings.bigEasyPreset().joystickSizeDp >= 125f)
+    assertTrue(com.example.game.model.HudControlLayoutSettings.minimalPreset().floatingJoystick)
+  }
+
+  @Test
+  fun combatArsenalAndSpecies9kPlus_validatesCountsSearchAndCodecs() {
+    val sp = com.example.game.model.SpeciesCatalog
+    assertTrue("Bird varieties must be >= 9,000 (actual=${sp.birdComboCount()})", sp.birdComboCount() >= 9_000)
+    assertTrue("Fish varieties must be >= 9,000 (actual=${sp.fishComboCount()})", sp.fishComboCount() >= 9_000)
+    assertTrue("Total bird+fish must be >= 18,000", sp.totalBirdAndFishVarieties() >= 18_000)
+    assertEquals(sp.birdSpecies.size, sp.birdSpecies.map { it.id }.toSet().size)
+    assertEquals(sp.birdMorphs.size, sp.birdMorphs.map { it.id }.toSet().size)
+    assertEquals(sp.fishSpecies.size, sp.fishSpecies.map { it.id }.toSet().size)
+    assertEquals(sp.fishVariants.size, sp.fishVariants.map { it.id }.toSet().size)
+
+    val combat = com.example.game.model.CombatArsenalCatalog
+    assertTrue("Combat arsenal must exceed 90,000 (actual=${combat.totalEntries()})", combat.totalEntries() >= 90_000)
+    assertEquals(108_000, combat.totalEntries())
+    assertEquals(16, combat.bosses.size)
+    assertEquals(8, combat.bountyContracts.size)
+    assertEquals(8, combat.cyberPetArmors.size)
+    assertEquals(10, combat.elementalReactions.size)
+
+    val firstItem = combat.itemAt(0)
+    val midItem = combat.itemAt(54_321)
+    val lastItem = combat.itemAt(combat.totalEntries() - 1)
+    assertEquals(firstItem.id, combat.resolveById(firstItem.id)?.id)
+    assertEquals(midItem.id, combat.resolveById(midItem.id)?.id)
+    assertEquals(lastItem.id, combat.resolveById(lastItem.id)?.id)
+
+    val zeroAllocPage = combat.searchPaged(
+      categoryFilter = com.example.game.model.CombatCategory.VEHICLE,
+      page = 2,
+      pageSize = 24
+    )
+    assertEquals(18_000, zeroAllocPage.totalMatchingCount)
+    assertEquals(24, zeroAllocPage.items.size)
+    assertTrue(zeroAllocPage.items.all { it.category == com.example.game.model.CombatCategory.VEHICLE })
+
+    val queryPage = combat.searchPaged(
+      query = "Kuantum Katana",
+      categoryFilter = com.example.game.model.CombatCategory.WEAPON,
+      page = 0,
+      pageSize = 20
+    )
+    assertTrue(queryPage.totalMatchingCount > 0)
+    assertTrue(queryPage.items.all { it.name.contains("Katana") })
+
+    val rxThermal = combat.resolveElementalReaction(
+      com.example.game.model.CombatElement.FIRE,
+      com.example.game.model.CombatElement.ICE
+    )
+    assertNotNull(rxThermal)
+    assertTrue(rxThermal!!.bonusDamageMul >= 1.5f)
+
+    val sampleLoadout = com.example.game.model.CombatLoadoutState(
+      equippedWeaponId = midItem.id,
+      forgeLevels = mapOf(midItem.id to 5),
+      arenaPoints = 1250,
+      bossesDefeated = 7,
+      bountiesClaimed = setOf("bnt_pier", "bnt_alley"),
+      ownedPetArmors = setOf("pet_pyro"),
+      equippedPetArmorId = "pet_pyro",
+      lootChestsPending = 3,
+      totalDamageDealt = 48_920L
+    )
+    val encoded = com.example.game.model.CombatStateCodec.encode(sampleLoadout)
+    val decoded = com.example.game.model.CombatStateCodec.decode(encoded)
+    assertEquals(midItem.id, decoded.equippedWeaponId)
+    assertEquals(5, decoded.forgeLevels[midItem.id])
+    assertEquals(1250, decoded.arenaPoints)
+    assertEquals(7, decoded.bossesDefeated)
+    assertTrue("bnt_pier" in decoded.bountiesClaimed)
+    assertEquals("pet_pyro", decoded.equippedPetArmorId)
+    assertEquals(3, decoded.lootChestsPending)
+    assertEquals(48_920L, decoded.totalDamageDealt)
+  }
 }

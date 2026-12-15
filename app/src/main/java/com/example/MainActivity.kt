@@ -65,6 +65,7 @@ import com.example.game.ui.AlbumAndQuestsSheet
 import com.example.game.ui.AuctionRivalsAndLeagueSheet
 import com.example.game.ui.BirdMiniGamesSheet
 import com.example.game.ui.BirdStageShowSheet
+import com.example.game.ui.CombatArenaAndArsenalSheet
 import com.example.game.ui.ContestTrophyAndCatalogSheet
 import com.example.game.ui.CoralDiveSheet
 import com.example.game.ui.CourierCodeSheet
@@ -201,8 +202,12 @@ class MainActivity : ComponentActivity() {
                         val onLookDelta = remember(worldViewModel) { { dYaw: Float, dPitch: Float -> worldViewModel.addLookDelta(dYaw, dPitch) } }
                         val onDismissPanel = remember(worldViewModel) { { worldViewModel.closePanel() } }
 
-                        BackHandler(enabled = state.activePanel != ActivePanel.NONE) {
-                            onDismissPanel()
+                        BackHandler(enabled = state.activePanel != ActivePanel.NONE || state.hudEditMode) {
+                            if (state.activePanel != ActivePanel.NONE) {
+                                onDismissPanel()
+                            } else if (state.hudEditMode) {
+                                worldViewModel.setHudEditMode(false)
+                            }
                         }
 
                         val tiltEnabled = state.perfSettings.tiltSteering &&
@@ -245,7 +250,8 @@ class MainActivity : ComponentActivity() {
                             stateProvider = stateProvider,
                             particlePool = worldViewModel.particles,
                             onLookDelta = onLookDelta,
-                            maxRenderLongSidePx = state.perfSettings.graphicsPreset.maxRenderLongSidePx
+                            maxRenderLongSidePx = state.perfSettings.graphicsPreset.maxRenderLongSidePx,
+                            lookSensitivity = state.hudLayout.lookSensitivity
                         )
 
                         WorldHudOverlay(
@@ -461,6 +467,11 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     vm = worldViewModel,
                                     initialTab = 2,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.COMBAT_ARENA -> CombatArenaAndArsenalSheet(
+                                    state = state,
+                                    vm = worldViewModel,
                                     onDismiss = onDismissPanel
                                 )
                                 ActivePanel.NONE -> Unit

@@ -61,11 +61,23 @@ class WorldRepository(context: Context) {
         }
     }
 
+    private val migration11To12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE player_state ADD COLUMN hudLayoutJson TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    private val migration12To13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE player_state ADD COLUMN combatStateJson TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
     private val db: AppGameDatabase = Room.databaseBuilder(
         context.applicationContext,
         AppGameDatabase::class.java,
         "kus_akva_world.db"
-    ).addMigrations(migration8To9, migration9To10, migration10To11).fallbackToDestructiveMigration().build()
+    ).addMigrations(migration8To9, migration9To10, migration10To11, migration11To12, migration12To13).fallbackToDestructiveMigration().build()
 
     val habitatDao = db.habitatDao()
     val creatureDao = db.creatureDao()

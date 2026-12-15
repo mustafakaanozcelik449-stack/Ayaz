@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,6 +102,38 @@ fun ShopCatalogSheet(
         (selectedTargetHab.type.capacity - state.creatures.count { it.habitatId == selectedTargetHab.id }).coerceAtLeast(0)
     } else 0
 
+    val filteredBirds = remember(kindTab, searchQuery, birdFilter) {
+        if (kindTab != CreatureKind.BIRD) emptyList() else {
+            val qTrim = searchQuery.trim().lowercase()
+            SpeciesCatalog.birdSpecies.filter { sp ->
+                val matchesSearch = qTrim.isEmpty() || sp.name.lowercase().contains(qTrim) || sp.description.lowercase().contains(qTrim)
+                val matchesCat = when (birdFilter) {
+                    1 -> sp.unlockLevel <= 3
+                    2 -> sp.canTalk
+                    3 -> !sp.canTalk
+                    else -> true
+                }
+                matchesSearch && matchesCat
+            }
+        }
+    }
+    val filteredFish = remember(kindTab, searchQuery, fishFilter) {
+        if (kindTab != CreatureKind.FISH) emptyList() else {
+            val qTrim = searchQuery.trim().lowercase()
+            SpeciesCatalog.fishSpecies.filter { sp ->
+                val matchesSearch = qTrim.isEmpty() || sp.name.lowercase().contains(qTrim) || sp.description.lowercase().contains(qTrim)
+                val matchesCat = when (fishFilter) {
+                    1 -> sp.temperament.name == "PEACEFUL" && !sp.isInvertebrate
+                    2 -> sp.temperament.name == "SCHOOLING"
+                    3 -> sp.temperament.name == "PREDATOR" || sp.temperament.name == "BETTA_TERRITORIAL" || sp.temperament.name == "NOCTURNAL"
+                    4 -> sp.isInvertebrate
+                    else -> true
+                }
+                matchesSearch && matchesCat
+            }
+        }
+    }
+
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -106,204 +141,215 @@ fun ShopCatalogSheet(
         shadowElevation = 12.dp,
         modifier = Modifier.fillMaxWidth().navigationBarsPadding()
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_shop_hero_1796575141479),
-                    contentDescription = "Kuş ve Akvaryum Dükkanı Kataloğu",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+            item(key = "header_hero") {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.25f))
-                            )
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .clip(RoundedCornerShape(16.dp))
                 ) {
-                    Column(modifier = Modifier.align(Alignment.CenterStart)) {
-                        Text("Toptancı & Kargo Kataloğu", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${SpeciesCatalog.birdSpecies.size} Kuş • ${SpeciesCatalog.fishSpecies.size} Balık • ${SpeciesCatalog.birdMorphs.size + SpeciesCatalog.fishVariants.size} Renk & Desen",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
+                    Image(
+                        painter = painterResource(id = R.drawable.img_shop_hero_1796575141479),
+                        contentDescription = "Kuş ve Akvaryum Dükkanı Kataloğu",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f))
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.25f))
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = Color.White)
+                        Column(modifier = Modifier.align(Alignment.CenterStart)) {
+                            Text("Toptancı & Kargo Kataloğu", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${SpeciesCatalog.birdSpecies.size} Kuş • ${SpeciesCatalog.fishSpecies.size} Balık • ${SpeciesCatalog.totalBirdAndFishVarieties()} Çeşit Kombinasyon",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = Color.White)
+                        }
                     }
                 }
             }
 
-            DailyNatureBannerCard(
-                card = state.dailyNatureCard,
-                onRefresh = { vm.refreshOnlineShowcase() }
-            )
-
-            // Supplies row
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.buySupplyPack(true) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("buy_millet_btn")) {
-                    Text("+6 Dal Darı (60) [${state.player.milletCount}]")
-                }
-                OutlinedButton(onClick = { vm.buySupplyPack(false) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("buy_med_btn")) {
-                    Text("+5 İlaç (95) [${state.player.medicineCount}]")
-                }
-                Button(onClick = { vm.openFeedMarketPanel() }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("open_feed_market_btn")) {
-                    Text("200 Yem (${state.discoveredFeedIds.size}/200)")
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = kindTab == CreatureKind.BIRD,
-                    onClick = { kindTab = CreatureKind.BIRD; searchQuery = "" },
-                    label = { Text("Kuşlar (${SpeciesCatalog.birdSpecies.size} Tür)") },
-                    modifier = Modifier.testTag("shop_tab_bird")
-                )
-                FilterChip(
-                    selected = kindTab == CreatureKind.FISH,
-                    onClick = { kindTab = CreatureKind.FISH; searchQuery = "" },
-                    label = { Text("Balıklar (${SpeciesCatalog.fishSpecies.size} Tür)") },
-                    modifier = Modifier.testTag("shop_tab_fish")
+            item(key = "daily_banner") {
+                DailyNatureBannerCard(
+                    card = state.dailyNatureCard,
+                    onRefresh = { vm.refreshOnlineShowcase() }
                 )
             }
 
-            // Direct Cage / Tank Purchasing Row
-            Text("Yeni Kafes / Akvaryum Satın Al & Kur:", style = MaterialTheme.typography.labelLarge)
-            val habitatChoices = if (kindTab == CreatureKind.BIRD) {
-                listOf(
-                    HabitatType.CAGE_DOME,
-                    HabitatType.CAGE_BREEDER,
-                    HabitatType.CAGE_TROPICAL_PALM,
-                    HabitatType.CAGE_FLIGHT,
-                    HabitatType.CAGE_WOOD_HOUSE,
-                    HabitatType.CAGE_PANORAMA_LOFT,
-                    HabitatType.AVIARY_GARDEN
-                )
-            } else {
-                listOf(
-                    HabitatType.TANK_STANDARD,
-                    HabitatType.TANK_BREEDING,
-                    HabitatType.TANK_PALUDARIUM,
-                    HabitatType.TANK_AQUASCAPE,
-                    HabitatType.TANK_CORAL_REEF,
-                    HabitatType.POND_KOI,
-                    HabitatType.POND_JAPANESE_GARDEN
-                )
-            }
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                habitatChoices.forEach { ht ->
-                    OutlinedButton(
-                        onClick = { vm.buyAndPlaceNewHabitat(ht, state.activeZone) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Text("+ ${ht.title} (${ht.capacity} yer) • ${ht.price}")
+            item(key = "supplies_row") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.buySupplyPack(true) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("buy_millet_btn")) {
+                        Text("+6 Dal Darı (60) [${state.player.milletCount}]")
+                    }
+                    OutlinedButton(onClick = { vm.buySupplyPack(false) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("buy_med_btn")) {
+                        Text("+5 İlaç (95) [${state.player.medicineCount}]")
+                    }
+                    Button(onClick = { vm.openFeedMarketPanel() }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("open_feed_market_btn")) {
+                        Text("200 Yem (${state.discoveredFeedIds.size}/200)")
                     }
                 }
             }
 
-            Text("Teslimat Alanı:", style = MaterialTheme.typography.labelLarge)
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                validTargets.forEach { h ->
-                    val cnt = state.creatures.count { it.habitatId == h.id }
+            item(key = "kind_tabs") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = h.id == targetHabId,
-                        onClick = { targetHabId = h.id },
-                        label = { Text("${h.title} ($cnt/${h.type.capacity})") }
+                        selected = kindTab == CreatureKind.BIRD,
+                        onClick = { kindTab = CreatureKind.BIRD; searchQuery = "" },
+                        label = { Text("Kuşlar (${SpeciesCatalog.birdSpecies.size} Tür)") },
+                        modifier = Modifier.testTag("shop_tab_bird")
+                    )
+                    FilterChip(
+                        selected = kindTab == CreatureKind.FISH,
+                        onClick = { kindTab = CreatureKind.FISH; searchQuery = "" },
+                        label = { Text("Balıklar (${SpeciesCatalog.fishSpecies.size} Tür)") },
+                        modifier = Modifier.testTag("shop_tab_fish")
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Cinsiyet:", style = MaterialTheme.typography.labelLarge)
-                FilterChip(selectedSex == null, { selectedSex = null }, { Text("Rastgele") })
-                FilterChip(selectedSex == Sex.MALE, { selectedSex = Sex.MALE }, { Text("Erkek ♂") })
-                FilterChip(selectedSex == Sex.FEMALE, { selectedSex = Sex.FEMALE }, { Text("Dişi ♀") })
-            }
-
-            Text(
-                if (kindTab == CreatureKind.BIRD) "Renk Morfu Seç (${SpeciesCatalog.birdMorphs.size} Çeşit)"
-                else "Desen & Yüzgeç Seç (${SpeciesCatalog.fishVariants.size} Çeşit)",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (kindTab == CreatureKind.BIRD) {
-                    SpeciesCatalog.birdMorphs.forEach { m ->
-                        FilterChip(
-                            selected = selectedBirdMorph == m.id,
-                            onClick = { selectedBirdMorph = m.id },
-                            leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(m.bodyColor)) },
-                            label = { Text(m.name) }
+            item(key = "habitat_purchases") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Yeni Kafes / Akvaryum Satın Al & Kur:", style = MaterialTheme.typography.labelLarge)
+                    val habitatChoices = if (kindTab == CreatureKind.BIRD) {
+                        listOf(
+                            HabitatType.CAGE_DOME,
+                            HabitatType.CAGE_BREEDER,
+                            HabitatType.CAGE_TROPICAL_PALM,
+                            HabitatType.CAGE_FLIGHT,
+                            HabitatType.CAGE_WOOD_HOUSE,
+                            HabitatType.CAGE_PANORAMA_LOFT,
+                            HabitatType.AVIARY_GARDEN
+                        )
+                    } else {
+                        listOf(
+                            HabitatType.TANK_STANDARD,
+                            HabitatType.TANK_BREEDING,
+                            HabitatType.TANK_PALUDARIUM,
+                            HabitatType.TANK_AQUASCAPE,
+                            HabitatType.TANK_CORAL_REEF,
+                            HabitatType.POND_KOI,
+                            HabitatType.POND_JAPANESE_GARDEN
                         )
                     }
-                } else {
-                    SpeciesCatalog.fishVariants.forEach { v ->
-                        FilterChip(
-                            selected = selectedFishVariant == v.id,
-                            onClick = { selectedFishVariant = v.id },
-                            leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(v.primaryColor)) },
-                            label = { Text(v.name) }
-                        )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(habitatChoices, key = { it.name }) { ht ->
+                            OutlinedButton(
+                                onClick = { vm.buyAndPlaceNewHabitat(ht, state.activeZone) },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("+ ${ht.title} (${ht.capacity} yer) • ${ht.price}")
+                            }
+                        }
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Tür ara") },
-                placeholder = { Text(if (kindTab == CreatureKind.BIRD) "Kuş türü ara (örn. Konur, Jako, Ara)..." else "Balık türü ara (örn. Aksolotl, Gurami)...") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("catalog_search_input")
-            )
+            item(key = "target_habitats") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Teslimat Alanı:", style = MaterialTheme.typography.labelLarge)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(validTargets, key = { it.id }) { h ->
+                            val cnt = state.creatures.count { it.habitatId == h.id }
+                            FilterChip(
+                                selected = h.id == targetHabId,
+                                onClick = { targetHabId = h.id },
+                                label = { Text("${h.title} ($cnt/${h.type.capacity})") }
+                            )
+                        }
+                    }
+                }
+            }
 
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (kindTab == CreatureKind.BIRD) {
-                    FilterChip(birdFilter == 0, { birdFilter = 0 }, { Text("Tümü") })
-                    FilterChip(birdFilter == 1, { birdFilter = 1 }, { Text("Başlangıç (Sv.1-3)") })
-                    FilterChip(birdFilter == 2, { birdFilter = 2 }, { Text("Konuşan Papağan") })
-                    FilterChip(birdFilter == 3, { birdFilter = 3 }, { Text("İspinoz & Ötücü") })
-                } else {
-                    FilterChip(fishFilter == 0, { fishFilter = 0 }, { Text("Tümü") })
-                    FilterChip(fishFilter == 1, { fishFilter = 1 }, { Text("Barışçıl") })
-                    FilterChip(fishFilter == 2, { fishFilter = 2 }, { Text("Sürü Balığı") })
-                    FilterChip(fishFilter == 3, { fishFilter = 3 }, { Text("Avcı & Büyük") })
-                    FilterChip(fishFilter == 4, { fishFilter = 4 }, { Text("Karides & Salyangoz") })
+            item(key = "sex_and_morph") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Cinsiyet:", style = MaterialTheme.typography.labelLarge)
+                        FilterChip(selectedSex == null, { selectedSex = null }, { Text("Rastgele") })
+                        FilterChip(selectedSex == Sex.MALE, { selectedSex = Sex.MALE }, { Text("Erkek ♂") })
+                        FilterChip(selectedSex == Sex.FEMALE, { selectedSex = Sex.FEMALE }, { Text("Dişi ♀") })
+                    }
+
+                    Text(
+                        if (kindTab == CreatureKind.BIRD) "Renk Morfu Seç (${SpeciesCatalog.birdMorphs.size} Çeşit • ${SpeciesCatalog.birdComboCount()} Kombinasyon)"
+                        else "Desen & Yüzgeç Seç (${SpeciesCatalog.fishVariants.size} Çeşit • ${SpeciesCatalog.fishComboCount()} Kombinasyon)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (kindTab == CreatureKind.BIRD) {
+                            items(SpeciesCatalog.birdMorphs, key = { it.id }) { m ->
+                                FilterChip(
+                                    selected = selectedBirdMorph == m.id,
+                                    onClick = { selectedBirdMorph = m.id },
+                                    leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(m.bodyColor)) },
+                                    label = { Text(m.name) }
+                                )
+                            }
+                        } else {
+                            items(SpeciesCatalog.fishVariants, key = { it.id }) { v ->
+                                FilterChip(
+                                    selected = selectedFishVariant == v.id,
+                                    onClick = { selectedFishVariant = v.id },
+                                    leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(v.primaryColor)) },
+                                    label = { Text(v.name) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "search_and_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Tür ara") },
+                        placeholder = { Text(if (kindTab == CreatureKind.BIRD) "Kuş türü ara (örn. Konur, Jako, Ara)..." else "Balık türü ara (örn. Aksolotl, Gurami)...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("catalog_search_input")
+                    )
+
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (kindTab == CreatureKind.BIRD) {
+                            FilterChip(birdFilter == 0, { birdFilter = 0 }, { Text("Tümü") })
+                            FilterChip(birdFilter == 1, { birdFilter = 1 }, { Text("Başlangıç (Sv.1-3)") })
+                            FilterChip(birdFilter == 2, { birdFilter = 2 }, { Text("Konuşan Papağan") })
+                            FilterChip(birdFilter == 3, { birdFilter = 3 }, { Text("İspinoz & Ötücü") })
+                        } else {
+                            FilterChip(fishFilter == 0, { fishFilter = 0 }, { Text("Tümü") })
+                            FilterChip(fishFilter == 1, { fishFilter = 1 }, { Text("Barışçıl") })
+                            FilterChip(fishFilter == 2, { fishFilter = 2 }, { Text("Sürü Balığı") })
+                            FilterChip(fishFilter == 3, { fishFilter = 3 }, { Text("Avcı & Büyük") })
+                            FilterChip(fishFilter == 4, { fishFilter = 4 }, { Text("Karides & Salyangoz") })
+                        }
+                    }
                 }
             }
 
             if (kindTab == CreatureKind.BIRD) {
                 val morph = SpeciesCatalog.morphById(selectedBirdMorph)
-                val qTrim = searchQuery.trim().lowercase()
-                val filteredBirds = SpeciesCatalog.birdSpecies.filter { sp ->
-                    val matchesSearch = qTrim.isEmpty() || sp.name.lowercase().contains(qTrim) || sp.description.lowercase().contains(qTrim)
-                    val matchesCat = when (birdFilter) {
-                        1 -> sp.unlockLevel <= 3
-                        2 -> sp.canTalk
-                        3 -> !sp.canTalk
-                        else -> true
-                    }
-                    matchesSearch && matchesCat
-                }
-                filteredBirds.forEach { sp ->
+                items(filteredBirds, key = { it.id }) { sp ->
                     val cost = (sp.basePrice * morph.rarityMultiplier * 0.72f).roundToInt()
                     val pairCost = (cost * 2 * 0.90f).roundToInt()
                     val unlocked = state.player.creativeMode || state.player.level >= sp.unlockLevel
@@ -359,19 +405,7 @@ fun ShopCatalogSheet(
                 }
             } else {
                 val variant = SpeciesCatalog.variantById(selectedFishVariant)
-                val qTrim = searchQuery.trim().lowercase()
-                val filteredFish = SpeciesCatalog.fishSpecies.filter { sp ->
-                    val matchesSearch = qTrim.isEmpty() || sp.name.lowercase().contains(qTrim) || sp.description.lowercase().contains(qTrim)
-                    val matchesCat = when (fishFilter) {
-                        1 -> sp.temperament.name == "PEACEFUL" && !sp.isInvertebrate
-                        2 -> sp.temperament.name == "SCHOOLING"
-                        3 -> sp.temperament.name == "PREDATOR" || sp.temperament.name == "BETTA_TERRITORIAL" || sp.temperament.name == "NOCTURNAL"
-                        4 -> sp.isInvertebrate
-                        else -> true
-                    }
-                    matchesSearch && matchesCat
-                }
-                filteredFish.forEach { sp ->
+                items(filteredFish, key = { it.id }) { sp ->
                     val cost = (sp.basePrice * variant.rarityMultiplier * 0.72f).roundToInt()
                     val pairCost = (cost * 2 * 0.90f).roundToInt()
                     val unlocked = state.player.creativeMode || state.player.level >= sp.unlockLevel
@@ -950,8 +984,15 @@ fun AlbumAndQuestsSheet(
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
-    val unlocked = state.player.albumUnlockedCsv.split(",").filter { it.isNotBlank() }.toSet()
-    val quests = vm.parseQuests(state.player.questsStateCsv)
+    val unlocked = remember(state.player.albumUnlockedCsv) {
+        state.player.albumUnlockedCsv.split(",").filter { it.isNotBlank() }.toSet()
+    }
+    val quests = remember(state.player.questsStateCsv) {
+        vm.parseQuests(state.player.questsStateCsv)
+    }
+    val ownedSpeciesIds = remember(state.creatures) {
+        state.creatures.map { it.speciesId }.toSet()
+    }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -960,21 +1001,27 @@ fun AlbumAndQuestsSheet(
         shadowElevation = 12.dp,
         modifier = Modifier.fillMaxWidth().navigationBarsPadding()
     ) {
-        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isAlbumMode) "Tür & Mutasyon Albümü" else "Günlük Görevler & 28 Günlük Takvim", style = MaterialTheme.typography.headlineSmall)
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Kapat") }
+        LazyColumn(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "album_header") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isAlbumMode) "Tür & Mutasyon Albümü" else "Günlük Görevler & 28 Günlük Takvim", style = MaterialTheme.typography.headlineSmall)
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Kapat") }
+                }
             }
 
             if (isAlbumMode) {
-                DailyNatureBannerCard(
-                    card = state.dailyNatureCard,
-                    onRefresh = { vm.refreshOnlineShowcase() }
-                )
-                Text("Açılan 7-Gün Sağlıklı Kartlar: ${unlocked.size} / 80+ • Canlı Vikipedi & iNaturalist Ansiklopedisi", style = MaterialTheme.typography.bodyMedium, color = LagoonTeal, fontWeight = FontWeight.Bold)
-                Text("Kuş Türleri (${SpeciesCatalog.birdSpecies.size})", style = MaterialTheme.typography.titleMedium)
-                SpeciesCatalog.birdSpecies.forEach { sp ->
-                    val owned = state.creatures.any { it.speciesId == sp.id }
+                item(key = "album_banner") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DailyNatureBannerCard(
+                            card = state.dailyNatureCard,
+                            onRefresh = { vm.refreshOnlineShowcase() }
+                        )
+                        Text("Açılan 7-Gün Sağlıklı Kartlar: ${unlocked.size} / ${SpeciesCatalog.totalBirdAndFishVarieties()} Çeşit • Canlı Ansiklopedi", style = MaterialTheme.typography.bodyMedium, color = LagoonTeal, fontWeight = FontWeight.Bold)
+                        Text("Kuş Türleri (${SpeciesCatalog.birdSpecies.size})", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                items(SpeciesCatalog.birdSpecies, key = { "bird_${it.id}" }) { sp ->
+                    val owned = sp.id in ownedSpeciesIds
                     OnlineSpeciesFactCard(
                         speciesId = sp.id,
                         displayTitle = "${sp.name} ${if (owned) "✓ Sende Var" else ""}",
@@ -984,9 +1031,11 @@ fun AlbumAndQuestsSheet(
                         onRequestInfo = { vm.loadOnlineSpeciesInfo(it) }
                     )
                 }
-                Text("Balık & Omurgasız Türleri (${SpeciesCatalog.fishSpecies.size})", style = MaterialTheme.typography.titleMedium)
-                SpeciesCatalog.fishSpecies.forEach { sp ->
-                    val owned = state.creatures.any { it.speciesId == sp.id }
+                item(key = "album_fish_header") {
+                    Text("Balık & Omurgasız Türleri (${SpeciesCatalog.fishSpecies.size})", style = MaterialTheme.typography.titleMedium)
+                }
+                items(SpeciesCatalog.fishSpecies, key = { "fish_${it.id}" }) { sp ->
+                    val owned = sp.id in ownedSpeciesIds
                     OnlineSpeciesFactCard(
                         speciesId = sp.id,
                         displayTitle = "${sp.name} ${if (owned) "✓ Sende Var" else ""}",
@@ -997,18 +1046,20 @@ fun AlbumAndQuestsSheet(
                     )
                 }
             } else {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("28 Günlük Kasaba Takvimi: Gün ${state.player.calendarDay} / 28", fontWeight = FontWeight.Bold)
-                        Text("Haftanın Kuşu: ${SpeciesCatalog.birdById(state.player.weeklyBirdId).name} • Haftanın Balığı: ${SpeciesCatalog.fishById(state.player.weeklyFishId).name}")
-                        val weatherLine = state.liveWeather?.let {
-                            "Canlı Hava: ${it.labelTr} (${it.tempC.roundToInt()}°C • Nem %${it.humidityPercent} • Rüzgar ${it.windKmh.roundToInt()} km/s)"
-                        } ?: "Hava Durumu: ${state.player.weather}"
-                        Text("$weatherLine • Çay Bahçesi Bonusu her zaman açık!")
+                item(key = "calendar_card") {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("28 Günlük Kasaba Takvimi: Gün ${state.player.calendarDay} / 28", fontWeight = FontWeight.Bold)
+                            Text("Haftanın Kuşu: ${SpeciesCatalog.birdById(state.player.weeklyBirdId).name} • Haftanın Balığı: ${SpeciesCatalog.fishById(state.player.weeklyFishId).name}")
+                            val weatherLine = state.liveWeather?.let {
+                                "Canlı Hava: ${it.labelTr} (${it.tempC.roundToInt()}°C • Nem %${it.humidityPercent} • Rüzgar ${it.windKmh.roundToInt()} km/s)"
+                            } ?: "Hava Durumu: ${state.player.weather}"
+                            Text("$weatherLine • Çay Bahçesi Bonusu her zaman açık!")
+                        }
                     }
                 }
 
-                quests.forEach { q ->
+                items(quests, key = { it.id }) { q ->
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {

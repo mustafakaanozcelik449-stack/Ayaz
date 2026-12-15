@@ -106,6 +106,123 @@ data class PerfControlSettings(
     val weatherAutoCycle: Boolean = true
 )
 
+enum class HudEditableTarget(val label: String) {
+    JOYSTICK("Joystick"),
+    UTILITY("Hızlı Butonlar"),
+    ACTION("Etkileşim & Araçlar"),
+    MINIMAP("Mini Harita")
+}
+
+data class HudControlLayoutSettings(
+    val joystickSizeDp: Float = 104f,
+    val controlsOpacity: Float = 0.90f,
+    val buttonScale: Float = 1.0f,
+    val lookSensitivity: Float = 1.0f,
+    val floatingJoystick: Boolean = false,
+    val swapLeftRightHands: Boolean = false,
+    val showMinimap: Boolean = true,
+    val joystickOffsetX: Float = 0f,
+    val joystickOffsetY: Float = 0f,
+    val utilityOffsetX: Float = 0f,
+    val utilityOffsetY: Float = 0f,
+    val actionOffsetX: Float = 0f,
+    val actionOffsetY: Float = 0f,
+    val minimapOffsetX: Float = 0f,
+    val minimapOffsetY: Float = 0f
+) {
+    fun normalized(): HudControlLayoutSettings = copy(
+        joystickSizeDp = joystickSizeDp.coerceIn(76f, 152f),
+        controlsOpacity = controlsOpacity.coerceIn(0.35f, 1.0f),
+        buttonScale = buttonScale.coerceIn(0.78f, 1.38f),
+        lookSensitivity = lookSensitivity.coerceIn(0.45f, 2.25f),
+        joystickOffsetX = joystickOffsetX.coerceIn(-420f, 420f),
+        joystickOffsetY = joystickOffsetY.coerceIn(-260f, 120f),
+        utilityOffsetX = utilityOffsetX.coerceIn(-420f, 420f),
+        utilityOffsetY = utilityOffsetY.coerceIn(-260f, 120f),
+        actionOffsetX = actionOffsetX.coerceIn(-420f, 420f),
+        actionOffsetY = actionOffsetY.coerceIn(-260f, 120f),
+        minimapOffsetX = minimapOffsetX.coerceIn(-260f, 520f),
+        minimapOffsetY = minimapOffsetY.coerceIn(-80f, 260f)
+    )
+
+    companion object {
+        fun bigEasyPreset(): HudControlLayoutSettings = HudControlLayoutSettings(
+            joystickSizeDp = 132f,
+            controlsOpacity = 0.96f,
+            buttonScale = 1.22f,
+            lookSensitivity = 1.05f
+        )
+
+        fun minimalPreset(): HudControlLayoutSettings = HudControlLayoutSettings(
+            joystickSizeDp = 88f,
+            controlsOpacity = 0.56f,
+            buttonScale = 0.88f,
+            lookSensitivity = 1.15f,
+            floatingJoystick = true,
+            showMinimap = false
+        )
+
+        fun leftHandedPreset(): HudControlLayoutSettings = HudControlLayoutSettings(
+            swapLeftRightHands = true
+        )
+    }
+}
+
+object HudLayoutCodec {
+    fun encode(s: HudControlLayoutSettings): String {
+        val n = s.normalized()
+        return listOf(
+            "js=${n.joystickSizeDp}",
+            "op=${n.controlsOpacity}",
+            "bs=${n.buttonScale}",
+            "ls=${n.lookSensitivity}",
+            "fj=${n.floatingJoystick}",
+            "sw=${n.swapLeftRightHands}",
+            "mm=${n.showMinimap}",
+            "jx=${n.joystickOffsetX}",
+            "jy=${n.joystickOffsetY}",
+            "ux=${n.utilityOffsetX}",
+            "uy=${n.utilityOffsetY}",
+            "ax=${n.actionOffsetX}",
+            "ay=${n.actionOffsetY}",
+            "mx=${n.minimapOffsetX}",
+            "my=${n.minimapOffsetY}"
+        ).joinToString(";")
+    }
+
+    fun decode(raw: String): HudControlLayoutSettings {
+        if (raw.isBlank()) return HudControlLayoutSettings()
+        return runCatching {
+            val map = HashMap<String, String>(16)
+            raw.split(";").forEach { entry ->
+                val idx = entry.indexOf('=')
+                if (idx > 0) {
+                    map[entry.substring(0, idx).trim()] = entry.substring(idx + 1).trim()
+                }
+            }
+            fun f(k: String, def: Float): Float = map[k]?.toFloatOrNull() ?: def
+            fun b(k: String, def: Boolean): Boolean = map[k]?.toBooleanStrictOrNull() ?: def
+            HudControlLayoutSettings(
+                joystickSizeDp = f("js", 104f),
+                controlsOpacity = f("op", 0.90f),
+                buttonScale = f("bs", 1.0f),
+                lookSensitivity = f("ls", 1.0f),
+                floatingJoystick = b("fj", false),
+                swapLeftRightHands = b("sw", false),
+                showMinimap = b("mm", true),
+                joystickOffsetX = f("jx", 0f),
+                joystickOffsetY = f("jy", 0f),
+                utilityOffsetX = f("ux", 0f),
+                utilityOffsetY = f("uy", 0f),
+                actionOffsetX = f("ax", 0f),
+                actionOffsetY = f("ay", 0f),
+                minimapOffsetX = f("mx", 0f),
+                minimapOffsetY = f("my", 0f)
+            ).normalized()
+        }.getOrDefault(HudControlLayoutSettings())
+    }
+}
+
 object WeatherPhysicsCatalog {
     fun pickNextWeather(
         cityId: String,

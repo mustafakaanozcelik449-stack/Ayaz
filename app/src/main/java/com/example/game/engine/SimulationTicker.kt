@@ -450,8 +450,19 @@ object SimulationTicker {
             }
         }
 
-        // Group creatures by habitat once
-        val byHabitat = creatures.groupBy { it.habitatId }
+        if (plantStatsCache.size > 64) plantStatsCache.clear()
+        if (chainIncomeCache.size > 32) chainIncomeCache.clear()
+
+        // Group creatures by habitat once (pre-sized, zero work when empty)
+        val byHabitat: Map<Long, List<CreatureEntity>> = if (creatures.isEmpty()) {
+            emptyMap()
+        } else {
+            val map = HashMap<Long, MutableList<CreatureEntity>>(habitats.size.coerceAtLeast(8))
+            for (c in creatures) {
+                map.getOrPut(c.habitatId) { ArrayList(4) }.add(c)
+            }
+            map
+        }
 
         // 1. Update Habitats (Nitrogen Cycle, Temperature, Oxygen, Cleanliness, Feeding reserves, Apprentice)
         val updatedHabitats = habitats.map { h ->

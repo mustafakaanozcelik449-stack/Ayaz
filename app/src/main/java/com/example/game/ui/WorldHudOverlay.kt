@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Biotech
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Celebration
@@ -71,6 +72,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Phishing
 import androidx.compose.material.icons.rounded.Place
@@ -117,12 +119,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -138,6 +143,7 @@ import com.example.game.model.ActiveTool
 import com.example.game.model.ChainBranchState
 import com.example.game.model.CityAndChainCatalog
 import com.example.game.model.CityCargoContract
+import com.example.game.model.CombatArsenalCatalog
 import com.example.game.model.CourierPhase
 import com.example.game.model.EmpireAndAdventureCatalog
 import com.example.game.model.FeedCatalog
@@ -236,6 +242,14 @@ fun WorldHudOverlay(
             return@Box
         }
 
+        if (state.hudEditMode) {
+            HudLayoutEditorOverlay(
+                layout = state.hudLayout,
+                vm = vm
+            )
+            return@Box
+        }
+
         // ============================================================
         // 1. CENTER SIMULATOR RETICLE, TARGET PILL & 1-TAP CARE CHIPS
         // ============================================================
@@ -307,6 +321,9 @@ fun WorldHudOverlay(
                 val coopTotalInRoom = remember(state.coopPlayers, state.coopMyUserId) {
                     state.coopPlayers.count { it.userId != state.coopMyUserId }
                 }
+                val combatPower = remember(state.combatLoadout) {
+                    CombatArsenalCatalog.computeLoadoutPower(state.combatLoadout)
+                }
                 TopActionPillsRow(
                     codeWaiting = codeWaiting,
                     unboxedCratesCount = state.unboxedCrates.size,
@@ -321,6 +338,8 @@ fun WorldHudOverlay(
                     hasTaxBadge = state.player.taxOverdueDays >= 1 || state.player.policeFineDue > 0,
                     coopRoomCode = state.coopRoomCode,
                     coopRemoteCount = coopTotalInRoom,
+                    combatPower = combatPower,
+                    pendingLootChests = state.combatLoadout.lootChestsPending,
                     showMoreMenu = showMoreMenu,
                     readyQuestCount = readyQuestCount,
                     onCloseMenus = onCloseTopMenus,
@@ -420,52 +439,152 @@ fun WorldHudOverlay(
             )
         }
 
+        val hudLayout = state.hudLayout
         // Compact Expandable Top-Left Minimap (Tap to open Full Interactive Sea & City Map)
-        CompactMinimapCard(
-            playerX = state.playerX,
-            playerZ = state.playerZ,
-            yawDeg = state.yawDeg,
-            currentCityId = state.player.currentCityId,
-            activeCargoContract = state.activeCargoContract,
-            mapWaypointX = state.mapWaypointX,
-            mapWaypointZ = state.mapWaypointZ,
-            chainBranches = state.chainBranches,
-            coopPlayers = state.coopPlayers,
-            coopMyUserId = state.coopMyUserId,
-            onClick = { vm.openPanel(ActivePanel.WORLD_MAP) },
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 56.dp, start = 12.dp)
-        )
+        if (hudLayout.showMinimap) {
+            CompactMinimapCard(
+                playerX = state.playerX,
+                playerZ = state.playerZ,
+                yawDeg = state.yawDeg,
+                currentCityId = state.player.currentCityId,
+                activeCargoContract = state.activeCargoContract,
+                mapWaypointX = state.mapWaypointX,
+                mapWaypointZ = state.mapWaypointZ,
+                chainBranches = state.chainBranches,
+                coopPlayers = state.coopPlayers,
+                coopMyUserId = state.coopMyUserId,
+                onClick = { vm.openPanel(ActivePanel.WORLD_MAP) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 56.dp, start = 12.dp)
+                    .offset(x = hudLayout.minimapOffsetX.dp, y = hudLayout.minimapOffsetY.dp)
+                    .graphicsLayer { alpha = hudLayout.controlsOpacity.coerceAtLeast(0.55f) }
+            )
+        }
 
         // ============================================================
         // 3. CLEAN BOTTOM CONTROLS (Walking Joystick OR Vehicle Driving HUD)
         // ============================================================
         val activeVehicle = state.player.activeVehicle
         val isMounted = activeVehicle != VehicleType.NONE
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            if (isMounted) {
-                VehicleDrivingLeftCluster(
-                    vehicle = activeVehicle,
-                    vm = vm
-                )
-                VehicleDrivingRightCluster(
-                    vehicle = activeVehicle,
-                    speedMps = state.vehicleSpeedMps,
-                    altitudeMeters = state.playerFloorY.roundToInt(),
-                    cockpitView = state.vehicleCockpitView,
-                    hit = hit,
-                    vm = vm
-                )
-            } else {
+        val swapHands = hudLayout.swapLeftRightHands
+        val btnScale = hudLayout.buttonScale
+        val ctrlAlpha = hudLayout.controlsOpacity
+
+        if (isMounted) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                if (swapHands) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = hudLayout.actionOffsetX.dp, y = hudLayout.actionOffsetY.dp)
+                            .graphicsLayer {
+                                alpha = ctrlAlpha
+                                scaleX = btnScale
+                                scaleY = btnScale
+                                transformOrigin = TransformOrigin(0f, 1f)
+                            }
+                    ) {
+                        VehicleDrivingRightCluster(
+                            vehicle = activeVehicle,
+                            speedMps = state.vehicleSpeedMps,
+                            altitudeMeters = state.playerFloorY.roundToInt(),
+                            cockpitView = state.vehicleCockpitView,
+                            hit = hit,
+                            vm = vm
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = hudLayout.joystickOffsetX.dp, y = hudLayout.joystickOffsetY.dp)
+                            .graphicsLayer {
+                                alpha = ctrlAlpha
+                                scaleX = btnScale
+                                scaleY = btnScale
+                                transformOrigin = TransformOrigin(1f, 1f)
+                            }
+                    ) {
+                        VehicleDrivingLeftCluster(
+                            vehicle = activeVehicle,
+                            vm = vm
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = hudLayout.joystickOffsetX.dp, y = hudLayout.joystickOffsetY.dp)
+                            .graphicsLayer {
+                                alpha = ctrlAlpha
+                                scaleX = btnScale
+                                scaleY = btnScale
+                                transformOrigin = TransformOrigin(0f, 1f)
+                            }
+                    ) {
+                        VehicleDrivingLeftCluster(
+                            vehicle = activeVehicle,
+                            vm = vm
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = hudLayout.actionOffsetX.dp, y = hudLayout.actionOffsetY.dp)
+                            .graphicsLayer {
+                                alpha = ctrlAlpha
+                                scaleX = btnScale
+                                scaleY = btnScale
+                                transformOrigin = TransformOrigin(1f, 1f)
+                            }
+                    ) {
+                        VehicleDrivingRightCluster(
+                            vehicle = activeVehicle,
+                            speedMps = state.vehicleSpeedMps,
+                            altitudeMeters = state.playerFloorY.roundToInt(),
+                            cockpitView = state.vehicleCockpitView,
+                            hit = hit,
+                            vm = vm
+                        )
+                    }
+                }
+            }
+        } else {
+            val joyAlign = if (swapHands) Alignment.BottomEnd else Alignment.BottomStart
+            val utilAlign = if (swapHands) Alignment.BottomEnd else Alignment.BottomStart
+            val actAlign = if (swapHands) Alignment.BottomStart else Alignment.BottomEnd
+            val utilStartPad = if (swapHands) 14.dp else 132.dp
+            val utilEndPad = if (swapHands) 132.dp else 14.dp
+
+            VirtualWalkJoystick(
+                onMove = onJoystickMove,
+                sizeDp = hudLayout.joystickSizeDp.dp,
+                opacity = ctrlAlpha,
+                floatingMode = hudLayout.floatingJoystick,
+                modifier = Modifier
+                    .align(joyAlign)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .offset(x = hudLayout.joystickOffsetX.dp, y = hudLayout.joystickOffsetY.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(utilAlign)
+                    .navigationBarsPadding()
+                    .padding(start = utilStartPad, end = utilEndPad, bottom = 14.dp)
+                    .offset(x = hudLayout.utilityOffsetX.dp, y = hudLayout.utilityOffsetY.dp)
+                    .graphicsLayer {
+                        alpha = ctrlAlpha
+                        scaleX = btnScale
+                        scaleY = btnScale
+                        transformOrigin = TransformOrigin(if (swapHands) 1f else 0f, 1f)
+                    }
+            ) {
                 BottomLeftThumbCluster(
                     isSprinting = state.isSprinting,
                     hasVehicleAccess = ownedVehicles.isNotEmpty() || state.player.creativeMode,
@@ -477,10 +596,23 @@ fun WorldHudOverlay(
                     jetpackActive = state.jetpackActive,
                     ownedGadgets = state.ownedGadgets,
                     creativeMode = state.player.creativeMode,
-                    onMove = onJoystickMove,
                     vm = vm
                 )
+            }
 
+            Box(
+                modifier = Modifier
+                    .align(actAlign)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .offset(x = hudLayout.actionOffsetX.dp, y = hudLayout.actionOffsetY.dp)
+                    .graphicsLayer {
+                        alpha = ctrlAlpha
+                        scaleX = btnScale
+                        scaleY = btnScale
+                        transformOrigin = TransformOrigin(if (swapHands) 0f else 1f, 1f)
+                    }
+            ) {
                 BottomRightThumbCluster(
                     activeTool = state.activeTool,
                     selectedBuildItemId = state.selectedBuildItemId,
@@ -736,6 +868,8 @@ private fun TopActionPillsRow(
     hasTaxBadge: Boolean,
     coopRoomCode: String?,
     coopRemoteCount: Int,
+    combatPower: Int,
+    pendingLootChests: Int,
     showMoreMenu: Boolean,
     readyQuestCount: Int,
     onCloseMenus: () -> Unit,
@@ -848,6 +982,17 @@ private fun TopActionPillsRow(
                 onCloseMenus()
                 vm.openPanel(ActivePanel.GENETICS_LAB)
             }
+            TopActionPill(
+                icon = Icons.Rounded.Bolt,
+                label = "Arena ($combatPower)",
+                tint = AlertCrimson,
+                highlighted = pendingLootChests > 0,
+                badgeCount = pendingLootChests,
+                tag = "hud_combat_arena_btn"
+            ) {
+                onCloseMenus()
+                vm.openCombatArenaPanel()
+            }
         }
         TopActionPill(
             icon = Icons.Rounded.Groups,
@@ -953,6 +1098,16 @@ private fun MoreMenuDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Bolt,
+                        label = "Savaş Arenası 108B+",
+                        tint = AlertCrimson,
+                        highlighted = true,
+                        tag = "menu_combat_arena_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openCombatArenaPanel()
+                    }
                     MenuDrawerChip(
                         icon = Icons.Rounded.Flag,
                         label = "İmparatorluk",
@@ -1112,6 +1267,10 @@ private fun MoreMenuDrawer(
                     MenuDrawerChip(Icons.Rounded.Tune, "Ayarlar & FPS", Color(0xFF4DD0E1), tag = "menu_perf_settings_btn") {
                         onCloseMenu()
                         vm.openPanel(ActivePanel.SETTINGS_PERFORMANCE)
+                    }
+                    MenuDrawerChip(Icons.Rounded.OpenWith, "Kontrol Düzeni", Color(0xFF00F5D4), tag = "menu_hud_layout_btn") {
+                        onCloseMenu()
+                        vm.setHudEditMode(true)
                     }
                     MenuDrawerChip(Icons.Rounded.RecordVoiceOver, "Papağan", SunlitTerracotta, tag = "parrot_btn") {
                         onCloseMenu()
@@ -1638,14 +1797,12 @@ private fun BottomLeftThumbCluster(
     jetpackActive: Boolean,
     ownedGadgets: Set<String>,
     creativeMode: Boolean,
-    onMove: (Float, Float) -> Unit,
     vm: WorldViewModel
 ) {
     Row(
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        VirtualWalkJoystick(onMove = onMove)
         Surface(
             shape = CircleShape,
             color = if (isSprinting) HoneyAmber else HudGlassBg,
@@ -2457,38 +2614,70 @@ private fun VehicleDrivingRightCluster(
 
 @Composable
 private fun VirtualWalkJoystick(
-    onMove: (Float, Float) -> Unit
+    onMove: (Float, Float) -> Unit,
+    sizeDp: Dp = 104.dp,
+    opacity: Float = 0.90f,
+    floatingMode: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     var knobX by remember { mutableFloatStateOf(0f) }
     var knobY by remember { mutableFloatStateOf(0f) }
+    var baseShiftX by remember { mutableFloatStateOf(0f) }
+    var baseShiftY by remember { mutableFloatStateOf(0f) }
+    var isTouching by remember { mutableStateOf(false) }
     val currentOnMove by androidx.compose.runtime.rememberUpdatedState(onMove)
+    val currentFloating by androidx.compose.runtime.rememberUpdatedState(floatingMode)
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             knobX = 0f
             knobY = 0f
+            baseShiftX = 0f
+            baseShiftY = 0f
+            isTouching = false
             currentOnMove(0f, 0f)
         }
     }
 
+    val touchZoneSize = if (floatingMode) (sizeDp + 36.dp) else sizeDp
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(104.dp)
-            .clip(CircleShape)
-            .background(Color(0x660E1816))
-            .border(1.5.dp, Color.White.copy(alpha = 0.42f), CircleShape)
-            .pointerInput(Unit) {
+        modifier = modifier
+            .size(touchZoneSize)
+            .graphicsLayer {
+                alpha = if (floatingMode && !isTouching) (opacity * 0.55f) else opacity
+            }
+            .pointerInput(sizeDp, floatingMode) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val pointerId = down.id
-                    val centerX = size.width * 0.5f
-                    val centerY = size.height * 0.5f
-                    val maxRadius = (minOf(size.width, size.height) * 0.34f).coerceAtLeast(28f)
+                    val boxCenterX = size.width * 0.5f
+                    val boxCenterY = size.height * 0.5f
+                    val joyPx = sizeDp.toPx()
+                    val maxRadius = (joyPx * 0.34f).coerceAtLeast(28f)
+                    val maxShift = ((size.width - joyPx) * 0.5f).coerceAtLeast(0f)
+
+                    val activeCenterX = if (currentFloating) {
+                        val sX = (down.position.x - boxCenterX).coerceIn(-maxShift, maxShift)
+                        baseShiftX = sX
+                        boxCenterX + sX
+                    } else {
+                        baseShiftX = 0f
+                        boxCenterX
+                    }
+                    val activeCenterY = if (currentFloating) {
+                        val sY = (down.position.y - boxCenterY).coerceIn(-maxShift, maxShift)
+                        baseShiftY = sY
+                        boxCenterY + sY
+                    } else {
+                        baseShiftY = 0f
+                        boxCenterY
+                    }
+                    isTouching = true
 
                     fun applyOffset(posX: Float, posY: Float) {
-                        var dx = posX - centerX
-                        var dy = posY - centerY
+                        var dx = posX - activeCenterX
+                        var dy = posY - activeCenterY
                         val dist = hypot(dx, dy)
                         if (dist > maxRadius) {
                             val scale = maxRadius / dist
@@ -2520,6 +2709,9 @@ private fun VirtualWalkJoystick(
                     } finally {
                         knobX = 0f
                         knobY = 0f
+                        baseShiftX = 0f
+                        baseShiftY = 0f
+                        isTouching = false
                         currentOnMove(0f, 0f)
                     }
                 }
@@ -2527,13 +2719,23 @@ private fun VirtualWalkJoystick(
             .testTag("walk_joystick")
     ) {
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
-                .size(40.dp)
+                .offset { IntOffset(baseShiftX.roundToInt(), baseShiftY.roundToInt()) }
+                .size(sizeDp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.88f))
-                .border(2.dp, LagoonTeal, CircleShape)
-        )
+                .background(Color(0x660E1816))
+                .border(1.5.dp, Color.White.copy(alpha = 0.42f), CircleShape)
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(knobX.roundToInt(), knobY.roundToInt()) }
+                    .size(sizeDp * 0.38f)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.88f))
+                    .border(2.dp, LagoonTeal, CircleShape)
+            )
+        }
     }
 }
 

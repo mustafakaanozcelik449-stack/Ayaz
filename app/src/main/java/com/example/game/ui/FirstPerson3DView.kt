@@ -31,11 +31,13 @@ fun FirstPerson3DView(
     particlePool: ParticlePool,
     onLookDelta: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
-    maxRenderLongSidePx: Int = 960
+    maxRenderLongSidePx: Int = 960,
+    lookSensitivity: Float = 1.0f
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnLookDelta by rememberUpdatedState(onLookDelta)
+    val currentLookSensitivity by rememberUpdatedState(lookSensitivity.coerceIn(0.45f, 2.25f))
     val renderer = remember {
         World3DRenderer(context.applicationContext).apply {
             this.stateProvider = stateProvider
@@ -138,7 +140,8 @@ fun FirstPerson3DView(
                             change.consume()
                             val dx = delta.x.coerceIn(-96f, 96f)
                             val dy = delta.y.coerceIn(-96f, 96f)
-                            currentOnLookDelta(dx * 0.17f, -dy * 0.13f)
+                            val sens = currentLookSensitivity
+                            currentOnLookDelta(dx * 0.17f * sens, -dy * 0.13f * sens)
                         }
                     }
                 }
