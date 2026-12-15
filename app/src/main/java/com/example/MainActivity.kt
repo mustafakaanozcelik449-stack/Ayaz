@@ -54,7 +54,8 @@ import com.example.game.coop.CoopRepository
 import com.example.game.coop.CoopUiState
 import com.example.game.coop.CoopViewModel
 import com.example.game.coop.OnlineCoopSheet
-import com.example.game.coop.authStateFlow
+import com.example.game.coop.safeAuthStateFlow
+import com.example.game.coop.safeCurrentFirebaseUser
 import com.example.game.coop.toRenderPlayer
 import com.example.game.engine.ActivePanel
 import com.example.game.engine.WorldViewModel
@@ -97,8 +98,6 @@ import com.example.game.ui.WorldMapSheet
 import com.example.game.update.AppUpdateStatus
 import com.example.game.update.AppUpdater
 import com.example.ui.theme.KusAkvaTheme
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -133,8 +132,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val authStateFlow = remember { Firebase.auth.authStateFlow() }
-            val currentUser by authStateFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val authStateFlow = remember { safeAuthStateFlow(this@MainActivity) }
+            val currentUser by authStateFlow.collectAsStateWithLifecycle(
+                initialValue = safeCurrentFirebaseUser(this@MainActivity)
+            )
 
             KusAkvaTheme(darkTheme = isNight) {
                 val signedInUser = currentUser

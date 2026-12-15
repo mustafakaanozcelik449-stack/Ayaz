@@ -35,12 +35,12 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -52,9 +52,29 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+internal fun isFirebaseConfigured(context: Context): Boolean =
+    runCatching { FirebaseApp.getApps(context.applicationContext).isNotEmpty() }.getOrDefault(false)
+
+internal fun safeCurrentFirebaseUser(context: Context): FirebaseUser? =
+    if (isFirebaseConfigured(context)) runCatching { Firebase.auth.currentUser }.getOrNull() else null
+
+internal fun safeAuthStateFlow(context: Context): Flow<FirebaseUser?> =
+    if (isFirebaseConfigured(context)) Firebase.auth.authStateFlow() else flowOf(null)
+
+private fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (resId == 0) return null
+    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
 
 internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -77,6 +97,10 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
+    if (!isFirebaseConfigured(context)) {
+        onUnauthenticated()
+        return
+    }
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
         return
@@ -85,9 +109,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -125,13 +147,15 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    if (!isFirebaseConfigured(context)) {
+        onAuthError("Bu APK sürümünde Firebase yapılandırması (google-services.json) bulunmuyor.")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Oturum penceresi için Activity bağlamı bulunamadı.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onAuthError("Google Giriş yapılandırması eksik: default_web_client_id bulunamadı.")
         return
     }
@@ -179,7 +203,7 @@ fun signOutCoop(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onSignOutComplete()
             }
         }
@@ -253,9 +277,11 @@ fun GoogleSignInButton(
 }
 
 fun resumePendingBrowserSignIn(
+    context: Context,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit
 ) {
+    if (!isFirebaseConfigured(context)) return
     val pending = Firebase.auth.pendingAuthResult ?: return
     pending.addOnSuccessListener {
         onAuthSuccess()
@@ -271,6 +297,10 @@ fun onBrowserGoogleSignInClicked(
     onAuthError: (String) -> Unit,
     onAuthCancelled: () -> Unit = {}
 ) {
+    if (!isFirebaseConfigured(context)) {
+        onAuthError("Bu APK sürümünde Firebase yapılandırması (google-services.json) bulunmuyor.")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Tarayıcı girişi için Activity bağlamı bulunamadı.")
         return

@@ -171,6 +171,7 @@ private fun CoopSignInView(
 
     LaunchedEffect(Unit) {
         resumePendingBrowserSignIn(
+            context = context,
             onAuthSuccess = {
                 authError = null
                 onSignedIn()
