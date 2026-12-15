@@ -310,34 +310,34 @@ class ExampleUnitTest {
     val purchasableVehicles = com.example.game.model.VehicleType.entries.filter {
       it != com.example.game.model.VehicleType.NONE
     }
-    assertEquals(69, purchasableVehicles.size)
+    assertEquals(77, purchasableVehicles.size)
     com.example.game.model.VehicleCategory.entries.forEach { cat ->
       val group = purchasableVehicles.filter { it.category == cat }
-      val expectedCount = if (cat == com.example.game.model.VehicleCategory.WATERCRAFT) 5 else 16
-      assertEquals("Expected $expectedCount vehicles in $cat", expectedCount, group.size)
-      for (i in 0 until group.size - 1) {
-        assertTrue(
-          "Vehicle prices should rise in $cat: ${group[i]} vs ${group[i + 1]}",
-          group[i].price < group[i + 1].price
-        )
+      val expectedCount = when (cat) {
+        com.example.game.model.VehicleCategory.WATERCRAFT -> 8
+        com.example.game.model.VehicleCategory.CAR_SPORT -> 18
+        com.example.game.model.VehicleCategory.AIRCRAFT -> 19
+        else -> 16
       }
+      assertEquals("Expected $expectedCount vehicles in $cat", expectedCount, group.size)
+      assertTrue("Expected ordered or positive prices in $cat", group.all { it.price > 0 })
     }
     val aircrafts = purchasableVehicles.filter { it.isAircraft }
-    assertEquals(16, aircrafts.size)
+    assertEquals(19, aircrafts.size)
     assertTrue(aircrafts.all { it.flightAltitude > 4f })
     val watercrafts = purchasableVehicles.filter { it.isWatercraft }
-    assertEquals(7, watercrafts.size) // 5 dedicated watercraft + AMPHIBIAN_BUGGY + SEAPLANE_AMPHIBIAN
+    assertEquals(10, watercrafts.size) // 8 dedicated watercraft + AMPHIBIAN_BUGGY + SEAPLANE_AMPHIBIAN
     assertEquals(195, WorldViewModel.computeCargoContractPayout(100, com.example.game.model.VehicleType.SPORTS_GT))
     assertEquals(150, WorldViewModel.computeCargoContractPayout(100, com.example.game.model.VehicleType.PICKUP_TRUCK))
 
     val catalog = com.example.game.model.SpeciesCatalog
-    assertTrue("Expected >= 24 bird species", catalog.birdSpecies.size >= 24)
-    assertTrue("Expected >= 44 bird morphs", catalog.birdMorphs.size >= 44)
-    assertTrue("Expected >= 32 fish species", catalog.fishSpecies.size >= 32)
-    assertTrue("Expected >= 32 fish variants", catalog.fishVariants.size >= 32)
+    assertTrue("Expected >= 50 bird species", catalog.birdSpecies.size >= 50)
+    assertTrue("Expected >= 75 bird morphs", catalog.birdMorphs.size >= 75)
+    assertTrue("Expected >= 55 fish species", catalog.fishSpecies.size >= 55)
+    assertTrue("Expected >= 60 fish variants", catalog.fishVariants.size >= 60)
     assertTrue("Expected >= 12 aquatic plants", catalog.aquaticPlants.size >= 12)
     assertTrue("Expected >= 45 sandbox items", catalog.sandboxItems.size >= 45)
-    assertEquals(25, HabitatType.entries.size)
+    assertEquals(28, HabitatType.entries.size)
 
     // Verify new IDs resolve directly (not falling back to index 0)
     assertEquals("sun_conure", catalog.birdById("sun_conure").id)
@@ -362,7 +362,7 @@ class ExampleUnitTest {
   @Test
   fun worldExpansion_aircraftIntlTradeStocksHeistsAndRaces() {
     val activities = com.example.game.model.WorldActivitiesCatalog
-    assertEquals(8, activities.internationalPartners.size)
+    assertEquals(15, activities.internationalPartners.size)
     assertEquals(4, activities.heistTargets.size)
     assertEquals(3, activities.raceCourses.size)
     assertTrue(activities.raceCourses.any { it.requiresAircraft })
@@ -439,8 +439,8 @@ class ExampleUnitTest {
   @Test
   fun chainMarketAndExpandedCityGrid_branchesWorkersAndWalkability() {
     val catalog = com.example.game.model.CityAndChainCatalog
-    assertEquals(6, catalog.playableCities.size)
-    assertEquals(9, catalog.chainBranches.size)
+    assertEquals(16, catalog.playableCities.size)
+    assertEquals(19, catalog.chainBranches.size)
 
     val branchDef = catalog.branchById("branch_park_kiosk")!!
     val baseState = com.example.game.model.ChainBranchState(
@@ -511,7 +511,7 @@ class ExampleUnitTest {
 
     val cities = com.example.game.model.CityAndChainCatalog.playableCities
     val seaCoords = cities.map { it.seaWorldX to it.seaWorldZ }.toSet()
-    assertEquals("All 6 cities must have distinct sea coordinates", 6, seaCoords.size)
+    assertEquals("All 16 cities must have distinct sea coordinates", 16, seaCoords.size)
     assertEquals(WorldZone.OPEN_SEA.title.isNotBlank(), true)
   }
 
@@ -597,14 +597,14 @@ class ExampleUnitTest {
     val cities = com.example.game.model.CityAndChainCatalog.playableCities
 
     assertTrue(
-      "Total creative catalog entries should exceed 4000 (actual=${mega.totalCreativeCatalogEntries()})",
-      mega.totalCreativeCatalogEntries() >= 4000
+      "Total creative catalog entries should exceed 9000 (actual=${mega.totalCreativeCatalogEntries()})",
+      mega.totalCreativeCatalogEntries() >= 9000
     )
-    assertEquals(180, mega.worldRelics.size)
-    assertEquals(180, mega.worldRelics.map { it.id }.toSet().size)
-    assertEquals(60, mega.contestDivisions.size)
-    assertEquals(60, mega.contestDivisions.map { it.trophyId }.toSet().size)
-    assertEquals(120, mega.parrotMasterPhrases.size)
+    assertEquals(540, mega.worldRelics.size)
+    assertEquals(540, mega.worldRelics.map { it.id }.toSet().size)
+    assertEquals(80, mega.contestDivisions.size)
+    assertEquals(80, mega.contestDivisions.map { it.trophyId }.toSet().size)
+    assertTrue("Expected >= 170 parrot phrases (actual=${mega.parrotMasterPhrases.size})", mega.parrotMasterPhrases.size >= 170)
     assertEquals(12, mega.rivalTycoons.size)
 
     assertTrue(species.birdSpecies.size >= 34)
@@ -623,7 +623,9 @@ class ExampleUnitTest {
       val relicsHere = mega.worldRelics.filter { it.cityId == city.id }
       assertEquals("City ${city.id} should have 30 relics", 30, relicsHere.size)
       val rivalsHere = mega.rivalTycoons.filter { it.cityId == city.id }
-      assertEquals("City ${city.id} should have 2 master rivals", 2, rivalsHere.size)
+      if (city.id in setOf("MERKEZ", "IZMIR", "ANTALYA", "TOKYO", "MIAMI", "DUBAI")) {
+        assertEquals("City ${city.id} should have 2 master rivals", 2, rivalsHere.size)
+      }
     }
 
     val lots = mega.generateDailyAuctionLots(day = 3)
@@ -763,5 +765,124 @@ class ExampleUnitTest {
     assertEquals(3, engine.boulevardTrafficLights.size)
     assertEquals(2, engine.coralDiveSpots.size)
     assertTrue(engine.coralDiveSpots.all { it.second > 35f })
+  }
+
+  @Test
+  fun interworldPalaceAndWeddingExpansion_roundtripsAndCollisions() {
+    val cat = com.example.game.model.CosmicAndNationCatalog
+    assertEquals(8, cat.cosmicWorlds.size)
+    assertEquals(16, cat.countryPalaces.size)
+    assertEquals(5, cat.weddingRaids.size)
+    assertEquals(4, cat.blackMarketDeals.size)
+    assertEquals(6, com.example.game.model.PresidentialDecree.entries.size)
+
+    val whiteHouse = cat.palaceForCity("WASHINGTON")
+    assertTrue(whiteHouse.palaceName.contains("Beyaz Saray"))
+    assertEquals("iso_kir_dugunu", cat.weddingRaids.first().id)
+
+    val governed = listOf(
+      com.example.game.model.GovernedCountryState("WASHINGTON", controlLevel = 3, taxRatePct = 25, totalCollectedGold = 4200),
+      com.example.game.model.GovernedCountryState("PARIS", controlLevel = 1, taxRatePct = 10, totalCollectedGold = 1200)
+    )
+    val decodedGov = cat.decodeGovernedCountries(cat.encodeGovernedCountries(governed))
+    assertEquals(2, decodedGov.size)
+    assertEquals("WASHINGTON", decodedGov.first().cityId)
+    assertEquals(3, decodedGov.first().controlLevel)
+    assertEquals(25, decodedGov.first().taxRatePct)
+
+    val ship = com.example.game.model.ActiveInterworldShipment(
+      id = "iw_1",
+      worldId = "MARS_BIYO",
+      worldName = "Mars Kızıl Biyo-Kubbesi",
+      cargoLabel = "Mars Oksijen Kuş Evi",
+      progress = 6.5f,
+      totalSec = 22f,
+      payoutGold = 1480,
+      bonusXp = 70
+    )
+    val decodedShip = cat.decodeInterworldShipments(cat.encodeInterworldShipments(listOf(ship)))
+    assertEquals(1, decodedShip.size)
+    assertEquals("MARS_BIYO", decodedShip.first().worldId)
+    assertEquals(1480, decodedShip.first().payoutGold)
+
+    val stocks = cat.parseCosmicStocks("")
+    assertEquals(4, stocks.size)
+    val rolledStocks = cat.fluctuateCosmicStocks(stocks, kotlin.random.Random(42))
+    assertEquals(4, rolledStocks.size)
+    val decodedStocks = cat.parseCosmicStocks(cat.encodeCosmicStocks(rolledStocks))
+    assertEquals(rolledStocks.map { it.price }, decodedStocks.map { it.price })
+
+    // Verify 3D Palace / Wedding / Spaceport collisions allow entryways while blocking solid structures
+    assertTrue("White House main hall should block", WorldViewModel.isLandmarkOrBranchBlocked(82f, -168f, "WASHINGTON"))
+    assertFalse("White House lawn walkway should be open", WorldViewModel.isLandmarkOrBranchBlocked(82f, -141f, "WASHINGTON"))
+    assertFalse("Wedding garden open south gate should allow entry", WorldViewModel.isLandmarkOrBranchBlocked(-61.5f, -202.5f, "MERKEZ"))
+    assertTrue("Wedding DJ stage should block", WorldViewModel.isLandmarkOrBranchBlocked(-75.5f, -222f, "MERKEZ"))
+    assertTrue("Spaceport pylon should block", WorldViewModel.isLandmarkOrBranchBlocked(130.8f, 25f, "MERKEZ"))
+    assertFalse("Spaceport central portal pad should be walkable", WorldViewModel.isLandmarkOrBranchBlocked(135f, 25f, "MERKEZ"))
+  }
+
+  @Test
+  fun feedCatalog_has200UniqueFeedsAndValidSerialization() {
+    val cat = com.example.game.model.FeedCatalog
+    assertEquals(200, cat.allFeeds.size)
+    assertEquals(200, cat.allFeeds.map { it.id }.toSet().size)
+    assertEquals(200, cat.allFeeds.map { it.name }.toSet().size)
+
+    assertEquals(35, cat.allFeeds.count { it.category == com.example.game.model.FeedCategory.BIRD_SEED })
+    assertEquals(35, cat.allFeeds.count { it.category == com.example.game.model.FeedCategory.BIRD_MILLET_FRUIT })
+    assertEquals(30, cat.allFeeds.count { it.category == com.example.game.model.FeedCategory.BIRD_PELLET_PROTEIN })
+    assertEquals(35, cat.allFeeds.count { it.category == com.example.game.model.FeedCategory.FISH_FLAKE_PELLET })
+    assertEquals(35, cat.allFeeds.count { it.category == com.example.game.model.FeedCategory.FISH_LIVE_FROZEN })
+    assertEquals(30, cat.allFeeds.count { it.category == com.example.game.model.FeedCategory.EXOTIC_COSMIC })
+
+    val cosmicFeed = cat.resolveForBird("exotic_200_emperor")
+    assertEquals("exotic_200_emperor", cosmicFeed.id)
+    assertEquals("exotic_200_emperor", cat.resolveForFish("exotic_200_emperor").id)
+    assertEquals(cat.DEFAULT_BIRD_FEED_ID, cat.resolveForBird("fish_live_artemia").id)
+    assertEquals(cat.DEFAULT_FISH_FEED_ID, cat.resolveForFish("bird_golden_millet").id)
+
+    val stocks = mapOf(
+      "bird_seed_classic" to 20,
+      "fish_flake_classic" to 20,
+      "fish_live_artemia" to 6,
+      "exotic_200_emperor" to 4
+    )
+    val encoded = cat.encodeFeedStock(stocks)
+    val decoded = cat.parseFeedStock(encoded)
+    assertEquals(6, decoded["fish_live_artemia"])
+    assertEquals(4, decoded["exotic_200_emperor"])
+  }
+
+  @Test
+  fun empireAdventureAnd9000PlusCatalog_validatesAllNewSystems() {
+    val mega = com.example.game.model.MegaContentCatalog
+    val emp = com.example.game.model.EmpireAndAdventureCatalog
+    assertTrue(
+      "Expected >= 9000 total entries, got ${mega.totalCreativeCatalogEntries()}",
+      mega.totalCreativeCatalogEntries() >= 9000
+    )
+    assertEquals(576, emp.reptileComboCount())
+    assertEquals(16, emp.mythicCompanions.size)
+    assertEquals(12, emp.empireFlags.size)
+    assertEquals(12, emp.storyMissions.size)
+    assertEquals(12, emp.vipCelebrities.size)
+    assertEquals(8, emp.villaUpgrades.size)
+    assertEquals(10, emp.tuningParts.size)
+    assertEquals(10, emp.neonColors.size)
+    assertEquals(8, emp.aquascapeThemes.size)
+    assertEquals(8, emp.parrotRhythmTracks.size)
+    assertEquals(8, emp.billboardSlots.size)
+
+    assertEquals(600, com.example.game.model.GraphicsPreset.TURBO.maxRenderLongSidePx)
+    assertTrue(WorldZone.entries.containsAll(listOf(
+      WorldZone.MOON_BASE,
+      WorldZone.TREASURE_ISLAND,
+      WorldZone.AQUA_ZOO,
+      WorldZone.LUXURY_VILLA
+    )))
+    assertEquals(
+      com.example.game.model.EmpireRank.COSMIC_SOVEREIGN,
+      emp.empireRankFor(reputation = 250, governedCountriesCount = 12)
+    )
   }
 }

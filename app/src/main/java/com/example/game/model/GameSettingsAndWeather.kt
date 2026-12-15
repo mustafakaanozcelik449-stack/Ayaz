@@ -11,38 +11,49 @@ enum class GraphicsPreset(
     val maxRenderLongSidePx: Int,
     val description: String
 ) {
+    TURBO(
+        id = "TURBO",
+        title = "Süper Performans",
+        drawDistScale = 0.56f,
+        trafficScale = 0.30f,
+        crowdScale = 0.28f,
+        detailDistSqScale = 0.36f,
+        weatherParticleCap = 12,
+        maxRenderLongSidePx = 600,
+        description = "Sıfır takılma, maksimum FPS ve minimum GPU yükü."
+    ),
     ECO(
         id = "ECO",
         title = "Pil Dostu",
-        drawDistScale = 0.68f,
-        trafficScale = 0.45f,
-        crowdScale = 0.42f,
-        detailDistSqScale = 0.55f,
+        drawDistScale = 0.65f,
+        trafficScale = 0.40f,
+        crowdScale = 0.38f,
+        detailDistSqScale = 0.48f,
         weatherParticleCap = 20,
-        maxRenderLongSidePx = 760,
-        description = "Isınmayı azaltır, pil ömrünü uzatır (orta menzil)."
+        maxRenderLongSidePx = 680,
+        description = "Isınmayı azaltır, pil ömrünü uzatır (yüksek akıcılık)."
     ),
     BALANCED(
         id = "BALANCED",
         title = "Dengeli",
-        drawDistScale = 1.0f,
-        trafficScale = 0.85f,
-        crowdScale = 0.85f,
-        detailDistSqScale = 1.0f,
-        weatherParticleCap = 42,
-        maxRenderLongSidePx = 960,
+        drawDistScale = 0.85f,
+        trafficScale = 0.60f,
+        crowdScale = 0.58f,
+        detailDistSqScale = 0.68f,
+        weatherParticleCap = 32,
+        maxRenderLongSidePx = 820,
         description = "Akıcı kare hızı ile net 3D şehir ve animasyon dengesi."
     ),
     ULTRA(
         id = "ULTRA",
         title = "Ultra",
-        drawDistScale = 1.32f,
+        drawDistScale = 1.25f,
         trafficScale = 1.0f,
         crowdScale = 1.0f,
-        detailDistSqScale = 1.45f,
-        weatherParticleCap = 68,
-        maxRenderLongSidePx = 1280,
-        description = "Maksimum görüş mesafesi, tam trafik ve tüm hava efektleri."
+        detailDistSqScale = 1.25f,
+        weatherParticleCap = 60,
+        maxRenderLongSidePx = 1152,
+        description = "Geniş görüş mesafesi, tam trafik ve tüm hava efektleri."
     );
 
     companion object {

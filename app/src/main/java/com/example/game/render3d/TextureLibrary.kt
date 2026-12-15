@@ -43,10 +43,10 @@ class TextureLibrary(private val context: Context) {
     fun loadAll() {
         GLES20.glGenTextures(texIds.size, texIds, 0)
         uploadBitmap(TexSlot.WHITE, createWhiteBitmap(), mipmap = false)
-        uploadBitmap(TexSlot.WOOD, decodeRes(R.drawable.img_tex_wood_1796575139207, 512), mipmap = true)
-        uploadBitmap(TexSlot.TILE, decodeRes(R.drawable.img_tex_tile_1796575152631, 512), mipmap = true)
-        uploadBitmap(TexSlot.BRICK, decodeRes(R.drawable.img_tex_brick_1796575140081, 512), mipmap = true)
-        uploadBitmap(TexSlot.GRASS, decodeRes(R.drawable.img_tex_grass_1796575140850, 512), mipmap = true)
+        uploadBitmap(TexSlot.WOOD, decodeRes(R.drawable.img_tex_wood_1796575139207, 256), mipmap = true)
+        uploadBitmap(TexSlot.TILE, decodeRes(R.drawable.img_tex_tile_1796575152631, 256), mipmap = true)
+        uploadBitmap(TexSlot.BRICK, decodeRes(R.drawable.img_tex_brick_1796575140081, 256), mipmap = true)
+        uploadBitmap(TexSlot.GRASS, decodeRes(R.drawable.img_tex_grass_1796575140850, 256), mipmap = true)
         uploadBitmap(TexSlot.WATER, createWaterBitmap(), mipmap = true)
         uploadBitmap(TexSlot.ASPHALT, createAsphaltBitmap(), mipmap = true)
         uploadBitmap(TexSlot.AQUASCAPE, createAquascapeBitmap(), mipmap = true)
@@ -109,7 +109,7 @@ class TextureLibrary(private val context: Context) {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
         if (mipmap) {
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         } else {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
@@ -349,8 +349,8 @@ class TextureLibrary(private val context: Context) {
     }
 
     private fun createShopArtBitmap(): Bitmap {
-        val w = 1024
-        val h = 512
+        val w = 512
+        val h = 256
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
         val canvas = Canvas(bmp)
 
@@ -367,47 +367,47 @@ class TextureLibrary(private val context: Context) {
         val outerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(245, 194, 72)
             style = Paint.Style.STROKE
-            strokeWidth = 14f
+            strokeWidth = 7f
         }
-        canvas.drawRect(18f, 18f, w - 18f, h - 18f, outerBorder)
+        canvas.drawRect(9f, 9f, w - 9f, h - 9f, outerBorder)
         val innerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(170, 255, 232, 165)
             style = Paint.Style.STROKE
-            strokeWidth = 4f
+            strokeWidth = 2f
         }
-        canvas.drawRect(34f, 34f, w - 34f, h - 34f, innerBorder)
+        canvas.drawRect(17f, 17f, w - 17f, h - 17f, innerBorder)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(255, 246, 220)
-            textSize = 86f
+            textSize = 43f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
-            setShadowLayer(6f, 0f, 4f, Color.argb(150, 0, 0, 0))
+            setShadowLayer(3f, 0f, 2f, Color.argb(150, 0, 0, 0))
         }
-        canvas.drawText("KUŞ & AKVA DÜNYASI", w * 0.5f, 228f, titlePaint)
+        canvas.drawText("KUŞ & AKVA DÜNYASI", w * 0.5f, 114f, titlePaint)
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(248, 204, 102)
-            textSize = 40f
+            textSize = 20f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("CANLI KUŞLAR  •  TROPİK AKVARYUM  •  ÜRETİM", w * 0.5f, 316f, subPaint)
+        canvas.drawText("CANLI KUŞLAR  •  TROPİK AKVARYUM  •  ÜRETİM", w * 0.5f, 158f, subPaint)
 
         // Left Bird Emblem & Right Fish Emblem
         val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(46, 255, 255, 255) }
-        canvas.drawCircle(116f, 392f, 52f, badgeBg)
-        canvas.drawCircle(w - 116f, 392f, 52f, badgeBg)
+        canvas.drawCircle(58f, 196f, 26f, badgeBg)
+        canvas.drawCircle(w - 58f, 196f, 26f, badgeBg)
         val goldFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(248, 204, 102) }
         // Bird icon silhouette
-        canvas.drawOval(86f, 376f, 140f, 418f, goldFill)
-        canvas.drawCircle(138f, 374f, 18f, goldFill)
+        canvas.drawOval(43f, 188f, 70f, 209f, goldFill)
+        canvas.drawCircle(69f, 187f, 9f, goldFill)
         // Fish icon silhouette
-        canvas.drawOval(w - 146f, 372f, w - 92f, 412f, goldFill)
+        canvas.drawOval(w - 73f, 186f, w - 46f, 206f, goldFill)
         val tail = Path().apply {
-            moveTo(w - 92f, 392f)
-            lineTo(w - 68f, 370f)
-            lineTo(w - 68f, 414f)
+            moveTo(w - 46f, 196f)
+            lineTo(w - 34f, 185f)
+            lineTo(w - 34f, 207f)
             close()
         }
         canvas.drawPath(tail, goldFill)

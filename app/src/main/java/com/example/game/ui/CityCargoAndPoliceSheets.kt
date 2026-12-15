@@ -978,8 +978,8 @@ fun WorldMapSheet(
                                     detectTapGestures { tap ->
                                         val w = size.width.toFloat().coerceAtLeast(1f)
                                         val h = size.height.toFloat().coerceAtLeast(1f)
-                                        val gx = ((tap.x / w) - 0.5f) * 1950f
-                                        val gz = ((tap.y / h) - 0.42f) * 1100f + 260f
+                                        val gx = ((tap.x / w) - 0.5f) * 2100f
+                                        val gz = ((tap.y / h) - 0.44f) * 1180f + 280f
                                         val nearest = CityAndChainCatalog.playableCities.minByOrNull { c ->
                                             hypot(c.seaWorldX - gx, c.seaWorldZ - gz)
                                         }
@@ -1002,8 +1002,8 @@ fun WorldMapSheet(
                             val w = size.width
                             val h = size.height
                             fun toPt(gx: Float, gz: Float): Offset = Offset(
-                                (gx / 1950f + 0.5f) * w,
-                                ((gz - 260f) / 1100f + 0.42f) * h
+                                (gx / 2100f + 0.5f) * w,
+                                ((gz - 280f) / 1180f + 0.44f) * h
                             )
 
                             // Subtle maritime grid lines
@@ -1027,17 +1027,26 @@ fun WorldMapSheet(
                                 drawCircle(color = Color(0xFF00E5FF), radius = 10f, center = wPt)
                             }
 
+                            val governedIds = state.governedCountries.map { it.cityId }.toSet()
                             for (city in CityAndChainCatalog.playableCities) {
                                 val cPt = toPt(city.seaWorldX, city.seaWorldZ)
                                 val isHere = city.id == activeCity.id
+                                val isGoverned = city.id in governedIds
+                                if (isGoverned) {
+                                    drawCircle(
+                                        color = Color(0xFFFFD54F),
+                                        radius = 22f,
+                                        center = cPt
+                                    )
+                                }
                                 drawCircle(
                                     color = if (isHere) Color(0xFF2E7D32) else Color(0xFF1F5D4A),
-                                    radius = 22f,
+                                    radius = 17f,
                                     center = cPt
                                 )
                                 drawCircle(
-                                    color = if (isHere) HoneyAmber else Color(0xFF00E5FF),
-                                    radius = if (isHere) 10f else 8f,
+                                    color = if (isHere) HoneyAmber else if (isGoverned) Color(0xFFFFF59D) else Color(0xFF00E5FF),
+                                    radius = if (isHere) 9f else 7f,
                                     center = cPt
                                 )
                             }
@@ -1062,6 +1071,7 @@ fun WorldMapSheet(
 
                 CityAndChainCatalog.playableCities.forEach { city ->
                     val isHere = city.id == activeCity.id
+                    val isGoverned = state.governedCountries.any { it.cityId == city.id }
                     val relX = city.seaWorldX - activeCity.seaWorldX
                     val relZ = city.seaWorldZ - activeCity.seaWorldZ
                     val distM = hypot(relX - state.playerX, relZ - state.playerZ).roundToInt()
@@ -1070,7 +1080,7 @@ fun WorldMapSheet(
                         color = if (isHere) LagoonTeal.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.2.dp, if (isHere) LagoonTeal else Color.Transparent, RoundedCornerShape(16.dp))
+                            .border(1.2.dp, if (isHere) LagoonTeal else if (isGoverned) HoneyAmber else Color.Transparent, RoundedCornerShape(16.dp))
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -1078,7 +1088,10 @@ fun WorldMapSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("${city.name} • ${city.countryLabel}", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isGoverned) "${city.name} • ${city.countryLabel} (YÖNETİM SENDE)" else "${city.name} • ${city.countryLabel}",
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Text(
                                     text = if (isHere) "Şu an buradasın • Piyasa +%${city.marketBonusPct}"
                                     else "Deniz Mesafesi: ${distM}m • İklim: ${city.climateLabel} • +%${city.marketBonusPct}",
@@ -1159,6 +1172,13 @@ fun WorldMapSheet(
                         drawCircle(Color(0xFF90CAF9), radius = 7f, center = toCity(-112f, -57f))// Airport
                         drawCircle(Color(0xFF42A5F5), radius = 7f, center = toCity(-42f, -3.5f))// Police
                         drawCircle(Color(0xFFFFB300), radius = 7f, center = toCity(49.5f, 12.2f))// Port
+                        drawCircle(Color(0xFFFFD54F), radius = 8f, center = toCity(82f, -162f)) // Capitol / White House
+                        drawCircle(Color(0xFFFF4081), radius = 8f, center = toCity(-61.5f, -223f)) // Wedding Raid Garden
+                        drawCircle(Color(0xFF00F5D4), radius = 8f, center = toCity(135f, 25f))  // Galactic Spaceport
+                        drawCircle(Color(0xFFB39DDB), radius = 8f, center = toCity(195f, 85f))  // Moon Base
+                        drawCircle(Color(0xFFFFCA28), radius = 8f, center = toCity(85f, 195f))  // Treasure Island
+                        drawCircle(Color(0xFF26C6DA), radius = 8f, center = toCity(-125f, 28f)) // Aqua Zoo
+                        drawCircle(Color(0xFF66BB6A), radius = 8f, center = toCity(-72f, 28f))  // Luxury Villa
 
                         // Active city's Chain Branch shops (Amber = For Sale, Emerald = Owned)
                         val ownedIds = state.chainBranches.map { it.id }.toSet()
@@ -1198,6 +1218,13 @@ fun WorldMapSheet(
                     Triple(label, def.worldX to def.worldZ, if (isOwned) LeafEmerald else HoneyAmber)
                 }
                 val landmarks = branchLandmarks + listOf(
+                    Triple("Ay & Mars Biyo-Üssü", 195.0f to 85.0f, Color(0xFFB39DDB)),
+                    Triple("Korsan Hazine Adası", 85.0f to 195.0f, Color(0xFFFFCA28)),
+                    Triple("Aqua Zoo & Köpekbalığı Tüneli", -125.0f to 28.0f, Color(0xFF26C6DA)),
+                    Triple("VIP Sahil Malikanesi (Villa)", -72.0f to 28.0f, Color(0xFF66BB6A)),
+                    Triple("Beyaz Saray / Başkent Sarayı", 82.0f to -142.0f, HoneyAmber),
+                    Triple("İso Kır Düğünü Baskın Alanı", -61.5f to -206.0f, Color(0xFFFF4081)),
+                    Triple("Galaktik Yıldız Portalı", 135.0f to 20.0f, Color(0xFF00F5D4)),
                     Triple("İskele & Tekne Rıhtımı", 12.6f to 24.5f, Color(0xFF00E5FF)),
                     Triple("Ana Dükkan", 4.0f to -3.0f, LeafEmerald),
                     Triple("Oto & Hava Galerisi", 62.5f to -3.5f, HoneyAmber),

@@ -126,6 +126,7 @@ class MeshAccumulator(initialFloats: Int = 65536) {
         val fb = bb.asFloatBuffer()
         fb.put(data, 0, floatCount)
         fb.position(0)
+        data = FloatArray(0)
         return PrimitiveMesh(fb, vertexCount())
     }
 }
@@ -145,7 +146,7 @@ data class StaticWorldChunk(
 
 private class ChunkedSlotAccumulator(
     private val slot: TexSlot,
-    private val chunkSize: Float = 90f,
+    private val chunkSize: Float = 60f,
     private val cellAccumulators: MutableMap<Long, EnumMapSlotBucket>
 ) {
     private val originOffset = 320f
@@ -177,13 +178,13 @@ private class ChunkedSlotAccumulator(
     ) {
         val spanX = maxX - minX
         val spanZ = maxZ - minZ
-        if (spanX <= 58f && spanZ <= 58f) {
+        if (spanX <= 44f && spanZ <= 44f) {
             accAt((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f)
                 .addBox(minX, minY, minZ, maxX, maxY, maxZ, r, g, b, mat, uvScale)
             return
         }
-        val nx = (spanX / 54f).toInt().coerceAtLeast(1)
-        val nz = (spanZ / 54f).toInt().coerceAtLeast(1)
+        val nx = (spanX / 40f).toInt().coerceAtLeast(1)
+        val nz = (spanZ / 40f).toInt().coerceAtLeast(1)
         val stepX = spanX / nx
         val stepZ = spanZ / nz
         for (ix in 0 until nx) {
@@ -290,12 +291,8 @@ object World3DMeshBuilder {
         UrbanBlockDef(2f, -184f, 26f, -156f, 18.5f, 0.84f, 0.88f, 0.93f),
         UrbanBlockDef(30f, -184f, 49f, -142f, 20.0f, 0.92f, 0.86f, 0.80f, useBrick = true),
         UrbanBlockDef(-27f, -152f, 25f, -140f, 9.6f, 0.95f, 0.91f, 0.84f),
-        UrbanBlockDef(58f, -184f, 81f, -141f, 21.0f, 0.82f, 0.87f, 0.92f),
-        UrbanBlockDef(84f, -184f, 106f, -141f, 24.0f, 0.88f, 0.84f, 0.79f, useBrick = true),
 
-        // North Grand Residential Quarter Infill (Z: -246..-198)
-        UrbanBlockDef(-85f, -244f, -62f, -202f, 21.0f, 0.86f, 0.84f, 0.80f, useBrick = true),
-        UrbanBlockDef(-58f, -244f, -38f, -202f, 18.5f, 0.88f, 0.90f, 0.94f),
+        // North Grand Residential Quarter Infill (Z: -246..-198; -85..-38 reserved for Golden Wedding Garden!)
         UrbanBlockDef(39f, -242f, 49f, -204f, 19.5f, 0.90f, 0.85f, 0.79f, useBrick = true),
         UrbanBlockDef(94f, -242f, 106f, -204f, 22.0f, 0.84f, 0.88f, 0.93f),
 
@@ -2018,6 +2015,262 @@ object World3DMeshBuilder {
                 plaster.addBox(26.4f, 0f, -17.2f, 28.0f, 6.2f, -14.8f, 0.98f, 0.92f, 0.78f, MatId.MASONRY)
                 solid.addBox(19.6f, 6.2f, -17.6f, 28.4f, 8.0f, -14.4f, 0.96f, 0.78f, 0.24f, MatId.EMISSIVE)
             }
+            "WASHINGTON" -> {
+                // Iconic Washington Marble Monument Obelisk at Plaza
+                plaster.addBox(21.2f, 0f, -18.8f, 26.8f, 1.2f, -13.2f, 0.96f, 0.97f, 0.98f, MatId.MASONRY)
+                plaster.addBox(22.4f, 1.2f, -17.6f, 25.6f, 14.5f, -14.4f, 0.98f, 0.98f, 0.99f, MatId.MASONRY)
+                solid.addGableRoof(22.3f, 14.5f, -17.7f, 25.7f, 17.5f, -14.3f, 0.85f, 0.88f, 0.94f, MatId.STANDARD)
+                solid.addBox(22.8f, 3.2f, -14.35f, 25.2f, 5.0f, -14.25f, 0.14f, 0.36f, 0.82f, MatId.EMISSIVE)
+            }
+            "PARIS" -> {
+                // Steel Lattice Eiffel Spire Monument at Plaza
+                solid.addBox(20.6f, 0f, -18.6f, 22.0f, 6.0f, -17.2f, 0.34f, 0.32f, 0.30f, MatId.STANDARD)
+                solid.addBox(26.0f, 0f, -18.6f, 27.4f, 6.0f, -17.2f, 0.34f, 0.32f, 0.30f, MatId.STANDARD)
+                solid.addBox(20.6f, 0f, -14.8f, 22.0f, 6.0f, -13.4f, 0.34f, 0.32f, 0.30f, MatId.STANDARD)
+                solid.addBox(26.0f, 0f, -14.8f, 27.4f, 6.0f, -13.4f, 0.34f, 0.32f, 0.30f, MatId.STANDARD)
+                solid.addBox(21.2f, 6.0f, -18.0f, 26.8f, 7.0f, -14.0f, 0.40f, 0.36f, 0.32f, MatId.STANDARD)
+                solid.addBox(22.4f, 7.0f, -17.2f, 25.6f, 13.0f, -14.8f, 0.44f, 0.40f, 0.36f, MatId.STANDARD)
+                solid.addBox(23.5f, 13.0f, -16.5f, 24.5f, 18.5f, -15.5f, 1.0f, 0.86f, 0.42f, MatId.EMISSIVE)
+            }
+            "LONDON" -> {
+                // Big Ben Royal Clock Tower
+                brick.addBox(22.2f, 0f, -17.8f, 25.8f, 11.5f, -14.2f, 0.82f, 0.72f, 0.56f, MatId.MASONRY)
+                solid.addBox(22.0f, 11.5f, -18.0f, 26.0f, 13.8f, -14.0f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+                solid.addGableRoof(22.1f, 13.8f, -17.9f, 25.9f, 17.0f, -14.1f, 0.18f, 0.24f, 0.32f, MatId.STANDARD)
+            }
+            "BERLIN", "ROME" -> {
+                // Classical Quad Stone Archway
+                for (px in listOf(19.8f, 23.2f, 26.6f)) {
+                    plaster.addBox(px, 0f, -17.4f, px + 1.4f, 5.4f, -14.6f, 0.90f, 0.88f, 0.82f, MatId.MASONRY)
+                }
+                plaster.addBox(19.4f, 5.4f, -17.8f, 28.4f, 7.2f, -14.2f, 0.92f, 0.88f, 0.80f, MatId.MASONRY)
+                solid.addBox(22.8f, 7.2f, -16.8f, 25.0f, 8.8f, -15.2f, 0.88f, 0.72f, 0.24f, MatId.EMISSIVE)
+            }
+            "MOSCOW" -> {
+                // Red Brick Kremlin Tower & Golden Spire
+                brick.addBox(21.6f, 0f, -18.4f, 26.4f, 9.8f, -13.6f, 0.74f, 0.20f, 0.18f, MatId.MASONRY)
+                plaster.addBox(22.2f, 9.8f, -17.8f, 25.8f, 12.2f, -14.2f, 0.96f, 0.94f, 0.88f, MatId.MASONRY)
+                solid.addGableRoof(22.3f, 12.2f, -17.7f, 25.7f, 15.8f, -14.3f, 0.18f, 0.56f, 0.32f, MatId.STANDARD)
+                solid.addBox(23.7f, 15.8f, -16.3f, 24.3f, 17.2f, -15.7f, 0.95f, 0.22f, 0.22f, MatId.EMISSIVE)
+            }
+            "CAIRO" -> {
+                // Golden Stepped Sandstone Pyramid at Plaza
+                brick.addBox(19.5f, 0f, -19.5f, 28.5f, 2.2f, -12.5f, 0.92f, 0.78f, 0.52f, MatId.MASONRY)
+                brick.addBox(20.8f, 2.2f, -18.5f, 27.2f, 4.4f, -13.5f, 0.94f, 0.80f, 0.54f, MatId.MASONRY)
+                brick.addBox(22.0f, 4.4f, -17.5f, 26.0f, 6.6f, -14.5f, 0.96f, 0.84f, 0.58f, MatId.MASONRY)
+                solid.addGableRoof(22.8f, 6.6f, -17.0f, 25.2f, 9.0f, -15.0f, 1.0f, 0.84f, 0.28f, MatId.EMISSIVE)
+            }
+            "RIO", "SHANGHAI", "SEOUL" -> {
+                // Multi-Tier Jade & Neon Pagoda Monument
+                brick.addBox(20.8f, 0f, -18.8f, 27.2f, 3.6f, -13.2f, 0.84f, 0.22f, 0.22f, MatId.MASONRY)
+                solid.addGableRoof(20.0f, 3.6f, -19.4f, 28.0f, 4.8f, -12.6f, 0.12f, 0.62f, 0.64f, MatId.STANDARD)
+                brick.addBox(21.8f, 4.8f, -17.8f, 26.2f, 8.2f, -14.2f, 0.88f, 0.26f, 0.24f, MatId.MASONRY)
+                solid.addGableRoof(21.2f, 8.2f, -18.4f, 26.8f, 9.6f, -13.6f, 0.14f, 0.72f, 0.74f, MatId.STANDARD)
+                solid.addBox(23.5f, 9.6f, -16.5f, 24.5f, 12.2f, -15.5f, 0.0f, 0.90f, 1.0f, MatId.EMISSIVE)
+            }
+        }
+
+        // ============================================================
+        // 10. BEYAZ SARAY / BAŞKENT SARAYI (X: 58..106, Z: -184..-140)
+        // ============================================================
+        run {
+            val pal = com.example.game.model.CosmicAndNationCatalog.palaceForCity(cityId)
+            val rfR = pal.roofTint.red; val rfG = pal.roofTint.green; val rfB = pal.roofTint.blue
+            val plR = pal.pillarTint.red; val plG = pal.pillarTint.green; val plB = pal.pillarTint.blue
+            val bnR = pal.bannerTint.red; val bnG = pal.bannerTint.green; val bnB = pal.bannerTint.blue
+
+            // Presidential South Lawn & Marble Walkways
+            grass.addBox(58f, -0.14f, -158f, 106f, -0.02f, -138f, 0.26f * fR, 0.74f * fG, 0.30f * fB, MatId.GRASS, uvScale = 0.25f)
+            tile.addBox(77f, -0.01f, -158f, 87f, 0.06f, -136f, 0.94f, 0.93f, 0.90f, MatId.TILE, uvScale = 0.4f)
+            solid.addBox(80.2f, 0.06f, -158f, 83.8f, 0.10f, -136f, 0.84f, 0.16f, 0.20f, MatId.STANDARD) // Red Carpet
+            // White Stone Security Balustrade along South Edge (open at X: 77..87)
+            plaster.addBox(58.5f, 0f, -139.2f, 76.8f, 1.1f, -138.4f, plR, plG, plB, MatId.MASONRY)
+            plaster.addBox(87.2f, 0f, -139.2f, 105.5f, 1.1f, -138.4f, plR, plG, plB, MatId.MASONRY)
+            // Front Fountain Basin (center 82, -147)
+            plaster.addBox(78.8f, 0f, -150.2f, 85.2f, 0.45f, -143.8f, plR, plG, plB, MatId.MASONRY)
+            water.addBox(79.3f, 0.18f, -149.7f, 84.7f, 0.48f, -144.3f, 0.35f, 0.88f, 0.96f, MatId.WATER)
+            // Grand White House / Palace Main Building (X: 62..102, Z: -180..-158)
+            plaster.addBox(62f, 0f, -180f, 102f, 10.6f, -158f, plR, plG, plB, MatId.MASONRY, uvScale = 0.35f)
+            plaster.addBox(61.5f, 10.6f, -180.5f, 102.5f, 11.4f, -157.5f, 0.94f, 0.92f, 0.86f, MatId.MASONRY)
+            // East & West Colonnade Wings
+            plaster.addBox(58.5f, 0f, -176f, 62f, 6.8f, -162f, plR, plG, plB, MatId.MASONRY)
+            plaster.addBox(102f, 0f, -176f, 105.5f, 6.8f, -162f, plR, plG, plB, MatId.MASONRY)
+            // 6 Grand Front Portico Marble Columns + Triangular Pediment (X: 73..91, Z: -158..-154.5)
+            for (cx in listOf(74.0f, 77.2f, 80.4f, 83.6f, 86.8f, 90.0f)) {
+                plaster.addBox(cx - 0.55f, 0f, -155.4f, cx + 0.55f, 10.2f, -154.3f, 0.99f, 0.99f, 0.99f, MatId.MASONRY)
+            }
+            plaster.addGableRoof(72.8f, 10.2f, -158.2f, 91.2f, 13.4f, -154.0f, rfR, rfG, rfB, MatId.MASONRY)
+            // Grand Palace Windows
+            for (wx in listOf(65.5f, 69.5f, 94.5f, 98.5f)) {
+                solid.addBox(wx - 0.9f, 2.0f, -158.05f, wx + 0.9f, 4.4f, -157.92f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+                solid.addBox(wx - 0.9f, 6.2f, -158.05f, wx + 0.9f, 8.6f, -157.92f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+            }
+            // Grand Entrance Double Doors
+            wood.addBox(80.4f, 0f, -158.12f, 83.6f, 3.8f, -157.90f, 0.42f, 0.24f, 0.14f, MatId.WOOD)
+            // Central Capitol Roof Rotunda Dome + National Banner Pedestal
+            plaster.addBox(76.5f, 11.4f, -173.5f, 87.5f, 15.2f, -163.5f, plR, plG, plB, MatId.MASONRY)
+            solid.addGableRoof(76.0f, 15.2f, -174.0f, 88.0f, 18.6f, -163.0f, rfR, rfG, rfB, MatId.STANDARD)
+            solid.addBox(81.8f, 18.6f, -168.7f, 82.2f, 23.0f, -168.3f, 0.92f, 0.80f, 0.30f, MatId.STANDARD)
+            solid.addBox(82.0f, 20.6f, -168.6f, 85.4f, 22.8f, -168.4f, bnR, bnG, bnB, MatId.EMISSIVE)
+        }
+
+        // ============================================================
+        // 11. ALTIN KIR DÜĞÜNÜ & İSO DÜĞÜN ALANI (X: -85..-38, Z: -244..-202)
+        // ============================================================
+        run {
+            // Festive Wedding Lawn + Paved Dance Floor Courtyard
+            grass.addBox(-85f, -0.14f, -244f, -38f, -0.02f, -202f, 0.28f * fR, 0.78f * fG, 0.34f * fB, MatId.GRASS, uvScale = 0.22f)
+            tile.addBox(-70f, -0.01f, -235f, -53f, 0.05f, -214f, 0.96f, 0.95f, 0.92f, MatId.TILE, uvScale = 0.38f)
+            // White Wedding Garden Wall (Open Gate X: -65..-58 at South Z=-202)
+            plaster.addBox(-85f, 0f, -203.2f, -65f, 1.3f, -202.2f, 0.98f, 0.96f, 0.94f, MatId.MASONRY)
+            plaster.addBox(-58f, 0f, -203.2f, -38f, 1.3f, -202.2f, 0.98f, 0.96f, 0.94f, MatId.MASONRY)
+            plaster.addBox(-85f, 0f, -244f, -38f, 1.5f, -243f, 0.98f, 0.96f, 0.94f, MatId.MASONRY)
+            // Entrance Glowing Floral Arch Columns
+            plaster.addBox(-65.4f, 0f, -203.5f, -64.4f, 3.8f, -202.1f, 1.0f, 0.95f, 0.92f, MatId.MASONRY)
+            plaster.addBox(-58.6f, 0f, -203.5f, -57.6f, 3.8f, -202.1f, 1.0f, 0.95f, 0.92f, MatId.MASONRY)
+            solid.addBox(-65.6f, 3.8f, -203.6f, -57.4f, 4.4f, -202.0f, 1.0f, 0.45f, 0.72f, MatId.EMISSIVE)
+            // Red Carpet Wedding Aisle (-63..-60, Z: -234..-202)
+            solid.addBox(-63.0f, 0.05f, -234f, -60.0f, 0.09f, -202f, 0.88f, 0.14f, 0.24f, MatId.STANDARD)
+            // Grand Altar Floral Wedding Arch (-65.5..-57.5, Z: -236..-233.5)
+            plaster.addBox(-65.2f, 0f, -235.2f, -64.2f, 4.2f, -234.0f, 1.0f, 0.98f, 0.96f, MatId.MASONRY)
+            plaster.addBox(-58.8f, 0f, -235.2f, -57.8f, 4.2f, -234.0f, 1.0f, 0.98f, 0.96f, MatId.MASONRY)
+            solid.addBox(-65.6f, 4.2f, -235.5f, -57.4f, 5.1f, -233.7f, 1.0f, 0.78f, 0.28f, MatId.EMISSIVE)
+            // DJ & Davul-Zurna Orchestra Stage (X: -81..-71, Z: -228..-216)
+            wood.addBox(-81f, 0f, -228f, -71f, 0.85f, -216f, 0.28f, 0.22f, 0.28f, MatId.WOOD)
+            solid.addBox(-80.5f, 0.85f, -227.5f, -79.5f, 4.6f, -226.5f, 0.20f, 0.22f, 0.26f, MatId.STANDARD)
+            solid.addBox(-80.5f, 0.85f, -217.5f, -79.5f, 4.6f, -216.5f, 0.20f, 0.22f, 0.26f, MatId.STANDARD)
+            solid.addBox(-80.6f, 4.2f, -227.6f, -79.4f, 4.8f, -216.4f, 0.92f, 0.24f, 0.96f, MatId.EMISSIVE)
+            // DJ Mixer Desk
+            solid.addBox(-76.5f, 0.85f, -224f, -74.5f, 1.85f, -220f, 0.16f, 0.18f, 0.22f, MatId.STANDARD)
+            solid.addBox(-74.45f, 1.2f, -223.6f, -74.38f, 1.75f, -220.4f, 0.0f, 0.90f, 1.0f, MatId.EMISSIVE)
+            // 4 Banquet Guest Tables + Chairs
+            for ((tx, tz) in listOf(-76f to -210f, -76f to -234f, -47f to -210f, -47f to -234f)) {
+                plaster.addBox(tx - 1.6f, 0f, tz - 1.6f, tx + 1.6f, 0.85f, tz + 1.6f, 0.98f, 0.97f, 0.95f, MatId.MASONRY)
+                solid.addBox(tx - 0.3f, 0.85f, tz - 0.3f, tx + 0.3f, 1.25f, tz + 0.3f, 1.0f, 0.80f, 0.26f, MatId.EMISSIVE)
+            }
+            // 3-Tier Grand Wedding Cake Table (X: -50.5, Z: -224)
+            plaster.addBox(-52.2f, 0f, -225.5f, -48.8f, 0.92f, -222.5f, 0.99f, 0.98f, 0.96f, MatId.MASONRY)
+            plaster.addBox(-51.3f, 0.92f, -224.8f, -49.7f, 1.48f, -223.2f, 1.0f, 0.92f, 0.96f, MatId.MASONRY)
+            plaster.addBox(-51.0f, 1.48f, -224.5f, -50.0f, 1.94f, -223.5f, 1.0f, 0.82f, 0.90f, MatId.MASONRY)
+            plaster.addBox(-50.7f, 1.94f, -224.2f, -50.3f, 2.34f, -223.8f, 1.0f, 0.72f, 0.84f, MatId.MASONRY)
+            solid.addBox(-50.6f, 2.34f, -224.1f, -50.4f, 2.64f, -223.9f, 1.0f, 0.84f, 0.24f, MatId.EMISSIVE)
+        }
+
+        // ============================================================
+        // 12. GALAKTİK YILDIZ LİMANI & DÜNYALAR ARASI PORTAL (X: 118..152, Z: 14..34)
+        // ============================================================
+        run {
+            // Waterfront Cosmic Launch Platform Deck (flush with promenade Z=14)
+            solid.addBox(118f, -0.35f, 14.0f, 152f, 0.22f, 34.0f, 0.16f, 0.22f, 0.32f, MatId.STANDARD)
+            tile.addBox(119f, 0.22f, 14.5f, 151f, 0.28f, 33.5f, 0.26f, 0.34f, 0.46f, MatId.TILE, uvScale = 0.3f)
+            // Glowing Cyan/Magenta Landing Edge Strips
+            solid.addBox(118.4f, 0.28f, 14.5f, 119.0f, 0.36f, 33.5f, 0.0f, 0.92f, 1.0f, MatId.EMISSIVE)
+            solid.addBox(151.0f, 0.28f, 14.5f, 151.6f, 0.36f, 33.5f, 0.0f, 0.92f, 1.0f, MatId.EMISSIVE)
+            solid.addBox(118.4f, 0.28f, 33.1f, 151.6f, 0.36f, 33.7f, 0.84f, 0.24f, 1.0f, MatId.EMISSIVE)
+            // Portal Gate Support Pylons (center X=135, Z=25)
+            solid.addBox(130.0f, 0.28f, 23.8f, 131.6f, 7.2f, 26.2f, 0.22f, 0.28f, 0.38f, MatId.STANDARD)
+            solid.addBox(138.4f, 0.28f, 23.8f, 140.0f, 7.2f, 26.2f, 0.22f, 0.28f, 0.38f, MatId.STANDARD)
+            solid.addBox(130.0f, 7.2f, 23.6f, 140.0f, 8.2f, 26.4f, 0.0f, 0.92f, 1.0f, MatId.EMISSIVE)
+            // Cargo Beacon Towers flanking the deck
+            solid.addBox(121.0f, 0.28f, 21.0f, 123.5f, 4.6f, 23.5f, 0.24f, 0.30f, 0.40f, MatId.STANDARD)
+            solid.addBox(121.2f, 4.6f, 21.2f, 123.3f, 5.2f, 23.3f, 0.86f, 0.32f, 1.0f, MatId.EMISSIVE)
+            solid.addBox(146.5f, 0.28f, 21.0f, 149.0f, 4.6f, 23.5f, 0.24f, 0.30f, 0.40f, MatId.STANDARD)
+            solid.addBox(146.7f, 4.6f, 21.2f, 148.8f, 5.2f, 23.3f, 0.86f, 0.32f, 1.0f, MatId.EMISSIVE)
+        }
+
+        // ============================================================
+        // 13. AY ÜSSÜ & MARS BİYO-KUBBESİ (X: 165..225, Z: 60..115)
+        // ============================================================
+        run {
+            // Silvery lunar regolith platform above ocean surface
+            tile.addBox(165f, -0.35f, 60f, 225f, 0.25f, 115f, 0.72f, 0.76f, 0.82f, MatId.TILE, uvScale = 0.22f)
+            // Lunar crater rim berms
+            plaster.addBox(165f, 0.25f, 60f, 225f, 1.4f, 62.5f, 0.62f, 0.66f, 0.74f, MatId.MASONRY)
+            plaster.addBox(165f, 0.25f, 112.5f, 225f, 1.4f, 115f, 0.62f, 0.66f, 0.74f, MatId.MASONRY)
+            plaster.addBox(165f, 0.25f, 62.5f, 167.5f, 1.4f, 112.5f, 0.62f, 0.66f, 0.74f, MatId.MASONRY)
+            plaster.addBox(222.5f, 0.25f, 62.5f, 225f, 1.4f, 112.5f, 0.62f, 0.66f, 0.74f, MatId.MASONRY)
+            // Illuminated Rover Landing Pad (center 195, 68)
+            solid.addBox(189f, 0.25f, 64f, 201f, 0.34f, 72f, 0.16f, 0.22f, 0.32f, MatId.STANDARD)
+            solid.addBox(189f, 0.34f, 64f, 201f, 0.40f, 64.5f, 0.0f, 0.92f, 1.0f, MatId.EMISSIVE)
+            solid.addBox(189f, 0.34f, 71.5f, 201f, 0.40f, 72f, 0.0f, 0.92f, 1.0f, MatId.EMISSIVE)
+            // Mars Bio-Dome Red Annex (172..188, 92..108)
+            brick.addBox(172f, 0.25f, 92f, 188f, 0.65f, 108f, 0.82f, 0.38f, 0.24f, MatId.MASONRY)
+            solid.addGableRoof(173f, 0.65f, 93f, 187f, 6.4f, 107f, 0.24f, 0.84f, 0.96f, MatId.EMISSIVE)
+            // Moon Research Command Habitat (200..216, 76..92)
+            plaster.addBox(200f, 0.25f, 76f, 216f, 4.8f, 92f, 0.88f, 0.92f, 0.98f, MatId.MASONRY)
+            solid.addBox(199.6f, 4.8f, 75.6f, 216.4f, 5.4f, 92.4f, 0.20f, 0.32f, 0.46f, MatId.STANDARD)
+            solid.addBox(202f, 1.4f, 75.9f, 214f, 3.6f, 76.1f, 0.40f, 0.94f, 1.0f, MatId.EMISSIVE)
+            // Cosmic Comms Spire & Crystal Arch
+            solid.addBox(211f, 5.4f, 83f, 213f, 13.5f, 85f, 0.28f, 0.36f, 0.48f, MatId.STANDARD)
+            solid.addBox(210.5f, 13.5f, 82.5f, 213.5f, 15.0f, 85.5f, 0.68f, 0.42f, 1.0f, MatId.EMISSIVE)
+        }
+
+        // ============================================================
+        // 14. KORSAN HAZİNE ADASI (X: 65..108, Z: 175..218)
+        // ============================================================
+        run {
+            // Warm golden coral sand island rising from Open Sea
+            brick.addBox(65f, -0.45f, 175f, 108f, 0.25f, 218f, 0.96f, 0.84f, 0.56f, MatId.MASONRY, uvScale = 0.26f)
+            grass.addBox(72f, 0.25f, 182f, 101f, 0.65f, 210f, 0.28f * fR, 0.76f * fG, 0.34f * fB, MatId.GRASS, uvScale = 0.28f)
+            // Island Rocky Hilltop Cave Landmark (80..90, 204..212)
+            plaster.addBox(80f, 0.65f, 204f, 90f, 5.4f, 212f, 0.58f, 0.52f, 0.46f, MatId.MASONRY)
+            plaster.addGableRoof(79.5f, 5.4f, 203.5f, 90.5f, 8.2f, 212.5f, 0.52f, 0.48f, 0.42f, MatId.MASONRY)
+            solid.addBox(83f, 0.65f, 203.8f, 87f, 3.2f, 204.2f, 0.14f, 0.12f, 0.12f, MatId.STANDARD)
+            // Wooden Pirate Jetty Dock facing North (X: 81..89, Z: 168..176)
+            wood.addBox(81f, 0.15f, 168f, 89f, 0.38f, 176f, 0.72f, 0.48f, 0.26f, MatId.WOOD)
+            // Wrecked Pirate Galleon Hull on East Beach (X: 94..104, Z: 189..202)
+            wood.addBox(94f, 0.25f, 189f, 104f, 2.2f, 202f, 0.48f, 0.28f, 0.16f, MatId.WOOD)
+            wood.addBox(98.5f, 2.2f, 195f, 99.3f, 8.8f, 195.8f, 0.58f, 0.36f, 0.22f, MatId.WOOD)
+            solid.addBox(96f, 4.6f, 195.2f, 102f, 7.6f, 195.6f, 0.94f, 0.90f, 0.82f, MatId.STANDARD)
+            // Tropical Palm Trees around Cove
+            for ((px, pz) in listOf(73f to 184f, 75f to 202f, 94f to 181f, 92f to 206f)) {
+                wood.addBox(px - 0.26f, 0.25f, pz - 0.26f, px + 0.26f, 4.4f, pz + 0.26f, 0.56f, 0.38f, 0.22f, MatId.WOOD)
+                grass.addBox(px - 1.9f, 4.2f, pz - 1.9f, px + 1.9f, 5.2f, pz + 1.9f, 0.22f * fR, 0.72f * fG, 0.26f * fB, MatId.GRASS)
+            }
+        }
+
+        // ============================================================
+        // 15. AQUA ZOO DENİZ PARKI (X: -152..-98, Z: 14..44)
+        // ============================================================
+        run {
+            // Marine Park Pier Deck extending seamlessly from South Promenade (Z=14)
+            tile.addBox(-152f, -0.35f, 14.0f, -98f, 0.20f, 44.0f, 0.86f, 0.94f, 0.98f, MatId.TILE, uvScale = 0.28f)
+            // Ocean Archway Gate + Ticket Pavilion at Entrance (X: -129..-121, Z: 14.5..18.5)
+            plaster.addBox(-129f, 0.20f, 14.5f, -126.5f, 4.4f, 17.5f, 0.96f, 0.97f, 0.99f, MatId.MASONRY)
+            plaster.addBox(-123.5f, 0.20f, 14.5f, -121f, 4.4f, 17.5f, 0.96f, 0.97f, 0.99f, MatId.MASONRY)
+            solid.addBox(-129.6f, 4.4f, 14.2f, -120.4f, 5.3f, 17.8f, 0.08f, 0.72f, 0.84f, MatId.EMISSIVE)
+            // Glass Shark Tunnel Viewing Basin (-138..-112, Z: 24..38)
+            plaster.addBox(-139f, 0.20f, 23f, -111f, 0.95f, 39f, 0.22f, 0.44f, 0.56f, MatId.MASONRY)
+            water.addBox(-137.5f, 0.35f, 24.5f, -112.5f, 0.98f, 37.5f, 0.14f, 0.78f, 0.94f, MatId.WATER, uvScale = 0.24f)
+            // Side Coral & Penguin Galleries (-150..-141 & -109..-100)
+            for (gx1 in listOf(-150f, -109f)) {
+                val gx2 = gx1 + 9f
+                plaster.addBox(gx1, 0.20f, 22f, gx2, 3.6f, 36f, 0.88f, 0.95f, 0.99f, MatId.MASONRY)
+                solid.addBox(gx1 - 0.2f, 3.6f, 21.8f, gx2 + 0.2f, 4.2f, 36.2f, 0.0f, 0.78f, 0.86f, MatId.STANDARD)
+                solid.addBox(gx1 + 1.2f, 1.0f, 21.92f, gx2 - 1.2f, 2.8f, 22.05f, 0.25f, 0.90f, 1.0f, MatId.EMISSIVE)
+            }
+        }
+
+        // ============================================================
+        // 16. BOĞAZİÇİ LÜKS VİLLA (X: -92..-52, Z: 14..44)
+        // ============================================================
+        run {
+            // VIP Travertine Marble Peninsula Platform docked flush to Promenade (Z=14)
+            tile.addBox(-92f, -0.35f, 14.0f, -52f, 0.20f, 44.0f, 0.95f, 0.93f, 0.88f, MatId.TILE, uvScale = 0.32f)
+            // Perimeter Marble Garden Balustrade (open entrance X: -76..-68)
+            plaster.addBox(-92f, 0.20f, 14.0f, -76f, 1.25f, 14.7f, 0.98f, 0.97f, 0.94f, MatId.MASONRY)
+            plaster.addBox(-68f, 0.20f, 14.0f, -52f, 1.25f, 14.7f, 0.98f, 0.97f, 0.94f, MatId.MASONRY)
+            // Main White & Gold Two-Story Villa Residence (X: -88..-68, Z: 21..38)
+            plaster.addBox(-88f, 0.20f, 21f, -68f, 6.8f, 38f, 0.98f, 0.97f, 0.95f, MatId.MASONRY, uvScale = 0.35f)
+            solid.addBox(-88.4f, 6.8f, 20.6f, -67.6f, 7.3f, 38.4f, 0.88f, 0.72f, 0.28f, MatId.STANDARD)
+            // Front Villa Porch Columns & Luminous Glass Windows
+            for (vx in listOf(-85.5f, -81.5f, -74.5f, -70.5f)) {
+                plaster.addBox(vx - 0.35f, 0.20f, 20.2f, vx + 0.35f, 6.8f, 20.9f, 1.0f, 0.99f, 0.97f, MatId.MASONRY)
+            }
+            wood.addBox(-79.5f, 0.20f, 20.92f, -76.5f, 3.2f, 21.08f, 0.42f, 0.24f, 0.14f, MatId.WOOD)
+            solid.addBox(-86f, 3.8f, 20.92f, -70f, 5.8f, 21.06f, 1.0f, 0.94f, 0.72f, MatId.EMISSIVE)
+            // Infinity Pool Curb Frame on East Terrace (X: -65..-55, Z: 24..38)
+            plaster.addBox(-65.4f, 0.20f, 23.6f, -54.6f, 0.50f, 38.4f, 0.92f, 0.90f, 0.86f, MatId.MASONRY)
         }
 
         // Convert every populated spatial grid cell into its own cullable StaticWorldChunk

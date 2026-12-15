@@ -1,8 +1,6 @@
 package com.example.game.model
 
 import androidx.compose.ui.graphics.Color
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -106,15 +104,26 @@ object MegaContentCatalog {
         "Uçuş izni tamam!", "Pist açık kaptan!", "Deniz feneri yanıyor!", "Yıldızlar parlıyor!", "Koleksiyon tamam!",
         "Eser bulundu!", "Jüri alkışlıyor!", "Büyük ödül bizim!", "Usta yetiştirici!", "Sağlıklı yaşam!",
         "Veteriner kontrolü tam!", "Tertemiz filtre!", "Oksijen baloncukları!", "Bitkili cennet!", "Karides çalışıyor!",
-        "Salyangoz parlatıyor!", "Sevimli bıldırcın!", "Zıpzıp Kakariki!", "Gülen Kookaburra!", "Efsane Mağaza!"
+        "Salyangoz parlatıyor!", "Sevimli bıldırcın!", "Zıpzıp Kakariki!", "Gülen Kookaburra!", "Efsane Mağaza!",
+        "Ay üssü açık!", "Roket hazır!", "Jetpack açıldı!", "Korsan hazinesi!", "İnci bulundu!",
+        "Köpekbalığı geçti!", "Aqua Zoo dolu!", "Villa havuzu şahane!", "İmparator geldi!", "Beyaz Saray selamı!",
+        "İso düğün konfetisi!", "Takı sandığı bizim!", "Ağ fırlatıcı hazır!", "Sis bombası at!", "Maviş omuzda!",
+        "Anka uçuyor!", "Bukalemun renklendi!", "Sakallı ejder el sallar!", "Turkuaz neon parladı!", "Turbo motor çalıştı!",
+        "Altın plaka şık!", "200 çeşit gurme yem!", "Taze dal darı ziyafeti!", "Kristal Koi parlıyor!", "Denizanası dansı!",
+        "Kızıl Kardinal öter!", "İpek kuyruk süzülür!", "Gökkuşağı Ara!", "Zümrüt Kuetzal!", "Kar baykuşu sessiz!",
+        "Yıldız limanı açık!", "Kozmik kargo kalktı!", "Galaktik borsa yükseldi!", "Bilet gişesi dolu!", "VIP konuk geldi!",
+        "Ünlü yıldız alışverişte!", "Pano parlıyor!", "İmparatorluk bayrağı!", "Şampiyon aquascape!", "Rap düellosu!",
+        "Hazine kazısı!", "Korsan kalyonu yelken!", "Denizaltı dalıyor!", "Ay roverı sürüldü!", "Jet-Ski dalgaları!",
+        "Radar bozucu aktif!", "Lüks teras manzarası!", "Biyo-kubbe oksijeni!", "Süper optimizasyon!", "Zirve bizim!"
     )
 
-    // 60 Distinct Contest Divisions & Exhibition Trophies
+    // 80 Distinct Contest Divisions & Exhibition Trophies
     val contestDivisions: List<ContestDivisionDef> = run {
         val prefixes = listOf(
             "Anadolu", "Ege Kordon", "Akdeniz", "Tokyo İmparatorluk", "Miami Resif",
             "Dubai Altın", "Bahar Festivali", "Kraliyet Kupası", "Büyük Usta", "Şampiyonlar",
-            "Karadeniz Yıldızı", "Botanik Bahçe", "Okyanus Ötesi", "Elit Yetiştirici", "Efsaneler"
+            "Karadeniz Yıldızı", "Botanik Bahçe", "Okyanus Ötesi", "Elit Yetiştirici", "Efsaneler",
+            "Ay Üssü Kozmik", "Korsan Koyu", "Beyaz Saray VIP", "Aqua Zoo", "Galaktik İmparatorluk"
         )
         val categories = listOf(
             Quad("song", "Ötüş ve Ses Güzelliği", CreatureKind.BIRD, "Ses & Mutluluk", 40, 220, 1),
@@ -212,6 +221,53 @@ object MegaContentCatalog {
                         )
                     )
                 }
+            }
+            // +60 Explorer Zone Relics (Moon Base, Treasure Island, Aqua Zoo, Luxury Villa, White House & Wedding Garden)
+            val explorerSpots = listOf(
+                Triple("Ay Üssü Ana Krateri", 195f to 1.0f, 76f),
+                Triple("Ay Biyo-Kubbe Serası", 206f to 1.0f, 92f),
+                Triple("Mars Kızıl İletişim Kulesi", 178f to 1.0f, 108f),
+                Triple("Ay Üssü Kristal Madeni", 214f to 1.0f, 80f),
+                Triple("Kozmik Gözlemevi Terası", 188f to 3.4f, 88f),
+                Triple("Hazine Adası Palmiye Koyu", 78f to 0.9f, 188f),
+                Triple("Batık Kalyon Güvertesi", 96f to 1.4f, 198f),
+                Triple("Korsan Koyu Mağara Ağzı", 85f to 0.9f, 206f),
+                Triple("İnci Resifi Sığlığı", 72f to 0.9f, 202f),
+                Triple("Kaptan Sandığı Burnu", 92f to 0.9f, 184f),
+                Triple("Aqua Zoo Köpekbalığı Tüneli", -125f to 1.0f, 30f),
+                Triple("Aqua Zoo Tropik Kubbe", -112f to 1.0f, 24f),
+                Triple("Aqua Zoo Bilet Meydanı", -125f to 1.0f, 16f),
+                Triple("Aqua Zoo Mercan Galerisi", -138f to 1.0f, 28f),
+                Triple("Lüks Villa Havuz Kenarı", -64f to 1.0f, 32f),
+                Triple("Lüks Villa Ön Bahçe", -72f to 1.0f, 18f),
+                Triple("Lüks Villa Teras Balkonu", -80f to 4.6f, 28f),
+                Triple("Beyaz Saray Güney Çimeni", 74f to 0.9f, -145f),
+                Triple("Beyaz Saray Doğu Kolonları", 94f to 0.9f, -155f),
+                Triple("İso Düğün Pastası Yanı", -52f to 0.9f, -220f),
+                Triple("İso Düğün Sahne Arkası", -78f to 0.9f, -222f),
+                Triple("Galaktik Yıldız Geçidi", 135f to 0.9f, 25f),
+                Triple("Stadyum VIP Balkonu", -152f to 0.9f, -230f),
+                Triple("Doğu Gökdelen Çeşmesi", 140f to 0.9f, -28f)
+            )
+            for (i in 0 until 60) {
+                val (label, xy, z) = explorerSpots[i % explorerSpots.size]
+                val kind = kinds[(i * 3 + 1) % kinds.size]
+                val jitterX = ((i / explorerSpots.size) - 1) * 2.4f
+                val jitterZ = ((i % 3) - 1) * 1.8f
+                add(
+                    WorldRelicDef(
+                        id = "relic_explorer_$i",
+                        cityId = "WORLD_EXPLORER",
+                        title = "Kaşif ${kind.label} #${i + 1}",
+                        districtHint = label,
+                        kind = kind,
+                        worldX = xy.first + jitterX,
+                        worldY = xy.second,
+                        worldZ = z + jitterZ,
+                        rewardGold = 180 + i * 14,
+                        xpReward = 45 + i * 3
+                    )
+                )
             }
         }
     }
@@ -451,66 +507,60 @@ object MegaContentCatalog {
         }
     }
 
+    private fun cleanPipe(s: String): String = s.replace("|", " ").replace(";", " ").trim()
+
     fun encodeAuctionLots(list: List<AuctionLot>): String {
         if (list.isEmpty()) return ""
-        val arr = JSONArray()
-        for (l in list) {
-            arr.put(
-                JSONObject().apply {
-                    put("id", l.id)
-                    put("sellerName", l.sellerName)
-                    put("kind", l.kind.name)
-                    put("speciesId", l.speciesId)
-                    put("morphOrVariantId", l.morphOrVariantId)
-                    put("petName", l.petName)
-                    put("currentBid", l.currentBid)
-                    put("buyoutPrice", l.buyoutPrice)
-                    put("bondLevel", l.bondLevel)
-                    put("rareTag", l.rareTag)
-                    put("isPlayerListing", l.isPlayerListing)
-                }
-            )
+        return list.joinToString(";;") { l ->
+            listOf(
+                cleanPipe(l.id),
+                cleanPipe(l.sellerName),
+                l.kind.name,
+                cleanPipe(l.speciesId),
+                cleanPipe(l.morphOrVariantId),
+                cleanPipe(l.petName),
+                l.currentBid.toString(),
+                l.buyoutPrice.toString(),
+                l.bondLevel.toString(),
+                cleanPipe(l.rareTag),
+                l.isPlayerListing.toString()
+            ).joinToString("|")
         }
-        return arr.toString()
     }
 
-    fun decodeAuctionLots(json: String): List<AuctionLot> {
-        if (json.isBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(json)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val kind = runCatching { CreatureKind.valueOf(o.optString("kind", "BIRD")) }.getOrDefault(CreatureKind.BIRD)
-                    add(
-                        AuctionLot(
-                            id = o.optString("id"),
-                            sellerName = o.optString("sellerName", "Koleksiyoner"),
-                            kind = kind,
-                            speciesId = o.optString("speciesId", "budgie"),
-                            morphOrVariantId = o.optString("morphOrVariantId", "classic_green"),
-                            petName = o.optString("petName", "Nadir Canlı"),
-                            currentBid = o.optInt("currentBid", 200),
-                            buyoutPrice = o.optInt("buyoutPrice", 350),
-                            bondLevel = o.optInt("bondLevel", 50),
-                            rareTag = o.optString("rareTag", "Özel"),
-                            isPlayerListing = o.optBoolean("isPlayerListing", false)
-                        )
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
+    fun decodeAuctionLots(raw: String): List<AuctionLot> {
+        if (raw.isBlank() || raw.trimStart().startsWith("[")) return emptyList()
+        return raw.split(";;").mapNotNull { row ->
+            val p = row.split("|")
+            if (p.size < 11) return@mapNotNull null
+            val kind = runCatching { CreatureKind.valueOf(p[2]) }.getOrDefault(CreatureKind.BIRD)
+            AuctionLot(
+                id = p[0],
+                sellerName = p[1].ifBlank { "Koleksiyoner" },
+                kind = kind,
+                speciesId = p[3].ifBlank { "budgie" },
+                morphOrVariantId = p[4].ifBlank { "classic_green" },
+                petName = p[5].ifBlank { "Nadir Canlı" },
+                currentBid = (p[6].toIntOrNull() ?: 200).coerceAtLeast(10),
+                buyoutPrice = (p[7].toIntOrNull() ?: 350).coerceAtLeast(20),
+                bondLevel = (p[8].toIntOrNull() ?: 50).coerceIn(0, 100),
+                rareTag = p[9].ifBlank { "Özel" },
+                isPlayerListing = p[10].toBooleanStrictOrNull() ?: false
+            )
+        }
     }
 
     fun birdComboCount(): Int = SpeciesCatalog.birdSpecies.size * SpeciesCatalog.birdMorphs.size
     fun fishComboCount(): Int = SpeciesCatalog.fishSpecies.size * SpeciesCatalog.fishVariants.size
 
     /**
-     * Total creative tracked encyclopedia, collectible, vehicle, habitat, song, trophy & decor entries across local game files.
+     * Total creative tracked encyclopedia, collectible, vehicle, habitat, feed, reptile, empire, song, trophy & decor entries.
      */
     fun totalCreativeCatalogEntries(): Int {
         return birdComboCount() +
             fishComboCount() +
+            EmpireAndAdventureCatalog.totalFeatureCatalogEntries() +
+            FeedCatalog.allFeeds.size +
             worldRelics.size +
             contestDivisions.size +
             parrotMasterPhrases.size +

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.DirectionsBoat
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Games
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalPolice
@@ -68,11 +71,13 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Phishing
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -128,12 +133,17 @@ import com.example.game.engine.CrosshairHitKind
 import com.example.game.engine.CrosshairTarget
 import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
+import com.example.game.model.ActiveWeddingRaidState
 import com.example.game.model.ActiveTool
+import com.example.game.model.ChainBranchState
 import com.example.game.model.CityAndChainCatalog
 import com.example.game.model.CityCargoContract
 import com.example.game.model.CourierPhase
+import com.example.game.model.EmpireAndAdventureCatalog
+import com.example.game.model.FeedCatalog
 import com.example.game.model.SandboxCategory
 import com.example.game.model.SpeciesCatalog
+import com.example.game.model.TacticalGadgetType
 import com.example.game.model.ThiefProfile
 import com.example.game.model.TurkeyClock
 import com.example.game.model.VehicleType
@@ -240,6 +250,8 @@ fun WorldHudOverlay(
         CenterReticleOverlay(
             hit = hit,
             targetHabitat = targetHabitat,
+            activeBirdFeedId = state.activeBirdFeedId,
+            activeFishFeedId = state.activeFishFeedId,
             vm = vm,
             modifier = Modifier.align(Alignment.Center)
         )
@@ -252,7 +264,9 @@ fun WorldHudOverlay(
         val isNight = TurkeyClock.isNight(timeOfDay, turkeyInfo.sunriseHour, turkeyInfo.sunsetHour)
         val totalMinutes = (timeOfDay * 1440f).roundToInt().coerceIn(0, 1439)
         val tempC = state.liveWeather?.tempC?.roundToInt() ?: turkeyInfo.season.defaultTempC
-        val currentCityName = CityAndChainCatalog.cityById(state.player.currentCityId).name
+        val currentCityName = remember(state.player.currentCityId) {
+            CityAndChainCatalog.cityById(state.player.currentCityId).name
+        }
 
         Column(
             modifier = Modifier
@@ -271,6 +285,7 @@ fun WorldHudOverlay(
                     creativeMode = state.player.creativeMode,
                     level = state.player.level,
                     reputation = state.player.reputation,
+                    moonCrystals = state.moonCrystals,
                     shopRating = state.shopRating,
                     dayCount = state.player.dayCount,
                     totalMinutes = totalMinutes,
@@ -348,6 +363,9 @@ fun WorldHudOverlay(
             MoreMenuDrawer(
                 visible = showMoreMenu,
                 activeShipmentsCount = state.activeShipments.size,
+                interworldCount = state.interworldShipments.size,
+                governedCount = state.governedCountries.size,
+                hasActiveWeddingRaid = state.activeWeddingRaid != null,
                 wantedLevel = state.player.wantedLevel,
                 policeActionCount = policeActionCount,
                 vetAlertCount = state.vetAlertCount,
@@ -382,6 +400,8 @@ fun WorldHudOverlay(
                 activeRaceTimeLeftSec = activeRace?.timeLeftSec?.roundToInt() ?: 0,
                 wantedLevel = state.player.wantedLevel,
                 activeShipmentsCount = state.activeShipments.size,
+                interworldCount = state.interworldShipments.size,
+                activeWeddingRaid = state.activeWeddingRaid,
                 activeCargoContract = activeCargo,
                 cargoRemDistMeters = cargoRemDistMeters ?: 0,
                 courierWaitingName = courierWaitingName,
@@ -402,7 +422,16 @@ fun WorldHudOverlay(
 
         // Compact Expandable Top-Left Minimap (Tap to open Full Interactive Sea & City Map)
         CompactMinimapCard(
-            state = state,
+            playerX = state.playerX,
+            playerZ = state.playerZ,
+            yawDeg = state.yawDeg,
+            currentCityId = state.player.currentCityId,
+            activeCargoContract = state.activeCargoContract,
+            mapWaypointX = state.mapWaypointX,
+            mapWaypointZ = state.mapWaypointZ,
+            chainBranches = state.chainBranches,
+            coopPlayers = state.coopPlayers,
+            coopMyUserId = state.coopMyUserId,
             onClick = { vm.openPanel(ActivePanel.WORLD_MAP) },
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -444,6 +473,10 @@ fun WorldHudOverlay(
                     isAircraftOrParkedAircraft = state.player.parkedVehicleType.isAircraft,
                     isWatercraftParked = state.player.parkedVehicleType.isWatercraft && !state.player.parkedVehicleType.isAircraft,
                     isActiveAircraft = false,
+                    jetpackAvailable = state.jetpackEnabled || TacticalGadgetType.JETPACK.name in state.ownedGadgets || state.player.creativeMode,
+                    jetpackActive = state.jetpackActive,
+                    ownedGadgets = state.ownedGadgets,
+                    creativeMode = state.player.creativeMode,
                     onMove = onJoystickMove,
                     vm = vm
                 )
@@ -471,6 +504,8 @@ fun WorldHudOverlay(
 private fun CenterReticleOverlay(
     hit: CrosshairTarget,
     targetHabitat: HabitatEntity?,
+    activeBirdFeedId: String,
+    activeFishFeedId: String,
     vm: WorldViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -550,10 +585,15 @@ private fun CenterReticleOverlay(
                             vm.selectTool(ActiveTool.INTERACT)
                             vm.applyToolOnHabitat(targetHabitat)
                         }
+                        val equippedFeed = if (targetHabitat.type.isAquatic) {
+                            FeedCatalog.resolveForFish(activeFishFeedId)
+                        } else {
+                            FeedCatalog.resolveForBird(activeBirdFeedId)
+                        }
                         ContextChip(
                             icon = Icons.Rounded.Restaurant,
-                            label = "Yemle",
-                            tint = HoneyAmber
+                            label = "Yemle: ${equippedFeed.name.substringBefore(" ")}",
+                            tint = equippedFeed.badgeColor
                         ) {
                             if (targetHabitat.type.isAquatic) vm.feedFishInTank(targetHabitat.id)
                             else vm.feedBirdsInHabitat(targetHabitat.id, useMillet = false)
@@ -579,6 +619,7 @@ private fun TopLeftTelemetryRow(
     creativeMode: Boolean,
     level: Int,
     reputation: Int,
+    moonCrystals: Int,
     shopRating: Float,
     dayCount: Int,
     totalMinutes: Int,
@@ -622,6 +663,9 @@ private fun TopLeftTelemetryRow(
                 HudStatPill(Icons.Rounded.MonetizationOn, HoneyAmber, if (creativeMode) "∞" else "$gold")
                 HudStatPill(Icons.Rounded.Star, SunlitTerracotta, "Sv.$level")
                 HudStatPill(Icons.Rounded.Favorite, LeafEmerald, "$reputation")
+                if (moonCrystals > 0) {
+                    HudStatPill(Icons.Rounded.AutoAwesome, Color(0xFF00E5FF), "$moonCrystals")
+                }
                 HudStatPill(Icons.Rounded.Storefront, Color(0xFFFFD54F), ratingText)
                 HudStatPill(
                     icon = if (isNight) Icons.Rounded.NightsStay else Icons.Rounded.WbSunny,
@@ -882,6 +926,9 @@ private fun ZoneMenuDrawer(
 private fun MoreMenuDrawer(
     visible: Boolean,
     activeShipmentsCount: Int,
+    interworldCount: Int,
+    governedCount: Int,
+    hasActiveWeddingRaid: Boolean,
     wantedLevel: Int,
     policeActionCount: Int,
     vetAlertCount: Int,
@@ -907,6 +954,84 @@ private fun MoreMenuDrawer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MenuDrawerChip(
+                        icon = Icons.Rounded.Flag,
+                        label = "İmparatorluk",
+                        tint = Color(0xFFE040FB),
+                        tag = "menu_empire_story_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.EMPIRE_STORY)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Pets,
+                        label = "576 Teraryum",
+                        tint = Color(0xFF26D07C),
+                        tag = "menu_terrarium_companions_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.TERRARIUM_COMPANIONS)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Build,
+                        label = "Modifiye",
+                        tint = Color(0xFFFFB300),
+                        tag = "menu_garage_tuning_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.GARAGE_TUNING)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Home,
+                        label = "Villa & Zoo",
+                        tint = Color(0xFF4DD0E1),
+                        tag = "menu_villa_zoo_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.VILLA_ZOO)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Games,
+                        label = "Yeni Oyunlar",
+                        tint = Color(0xFFFF7043),
+                        tag = "menu_adventure_minigames_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.ADVENTURE_MINIGAMES)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.RocketLaunch,
+                        label = "Dünyalar Arası",
+                        tint = Color(0xFF00F5D4),
+                        highlighted = interworldCount > 0,
+                        badgeCount = interworldCount,
+                        tag = "menu_interworld_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.INTERWORLD_TRADE)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.AccountBalance,
+                        label = if (governedCount > 0) "Saray ($governedCount)" else "Beyaz Saray",
+                        tint = HoneyAmber,
+                        highlighted = governedCount > 0,
+                        badgeCount = governedCount,
+                        tag = "menu_palace_gov_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.PALACE_GOVERNANCE)
+                    }
+                    MenuDrawerChip(
+                        icon = Icons.Rounded.Celebration,
+                        label = "Düğün Baskını",
+                        tint = Color(0xFFFF4081),
+                        highlighted = hasActiveWeddingRaid,
+                        badgeCount = if (hasActiveWeddingRaid) 1 else 0,
+                        tag = "menu_wedding_raid_btn"
+                    ) {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.WEDDING_RAID)
+                    }
+                    MenuDrawerChip(
                         icon = Icons.Rounded.Groups,
                         label = if (!coopRoomCode.isNullOrBlank()) "Online: $coopRoomCode" else "Online Dünya",
                         tint = Color(0xFF00E5FF),
@@ -923,6 +1048,10 @@ private fun MoreMenuDrawer(
                     MenuDrawerChip(Icons.Rounded.Storefront, "Zincir Market", HoneyAmber, tag = "menu_chain_market_btn") {
                         onCloseMenu()
                         vm.openPanel(ActivePanel.STAFF_UPGRADES)
+                    }
+                    MenuDrawerChip(Icons.Rounded.Restaurant, "200 Çeşit Yem", Color(0xFFA855F7), tag = "menu_feed_market_btn") {
+                        onCloseMenu()
+                        vm.openPanel(ActivePanel.FEED_MARKET)
                     }
                     MenuDrawerChip(Icons.Rounded.LocalShipping, "Galeri & Filo", HoneyAmber, tag = "menu_vehicle_btn") {
                         onCloseMenu()
@@ -1053,6 +1182,8 @@ private fun ActiveBannersRow(
     activeRaceTimeLeftSec: Int,
     wantedLevel: Int,
     activeShipmentsCount: Int,
+    interworldCount: Int,
+    activeWeddingRaid: ActiveWeddingRaidState?,
     activeCargoContract: CityCargoContract?,
     cargoRemDistMeters: Int,
     courierWaitingName: String?,
@@ -1170,6 +1301,58 @@ private fun ActiveBannersRow(
                     Icon(Icons.Rounded.Star, contentDescription = null, tint = HoneyAmber, modifier = Modifier.size(16.dp))
                     Text(
                         text = "ARANMA: ${wantedLevel}⭐ (Kefalet/Soygun)",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = activeWeddingRaid != null) {
+            if (activeWeddingRaid != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xEE880E4F),
+                    modifier = Modifier
+                        .border(1.5.dp, HoneyAmber, RoundedCornerShape(14.dp))
+                        .clickable { vm.openPanel(ActivePanel.WEDDING_RAID) }
+                        .testTag("active_wedding_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Celebration, contentDescription = null, tint = HoneyAmber, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "${activeWeddingRaid.title} (${activeWeddingRaid.currentPhaseIndex + 1}/${activeWeddingRaid.totalPhases}) • ${activeWeddingRaid.alertTimeLeftSec.roundToInt()}sn",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = interworldCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xDE1B104E),
+                modifier = Modifier
+                    .border(1.dp, Color(0xFF00F5D4), RoundedCornerShape(14.dp))
+                    .clickable { vm.openPanel(ActivePanel.INTERWORLD_TRADE) }
+                    .testTag("active_interworld_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = Color(0xFF00F5D4), modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "$interworldCount Dünyalar Arası Kargo",
                         color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
@@ -1451,6 +1634,10 @@ private fun BottomLeftThumbCluster(
     isAircraftOrParkedAircraft: Boolean,
     isWatercraftParked: Boolean,
     isActiveAircraft: Boolean,
+    jetpackAvailable: Boolean,
+    jetpackActive: Boolean,
+    ownedGadgets: Set<String>,
+    creativeMode: Boolean,
     onMove: (Float, Float) -> Unit,
     vm: WorldViewModel
 ) {
@@ -1484,6 +1671,57 @@ private fun BottomLeftThumbCluster(
                     fontWeight = FontWeight.Bold,
                     color = if (isSprinting) Color(0xFF1A1E1C) else Color.White
                 )
+            }
+        }
+
+        if (jetpackAvailable && !isMounted) {
+            Surface(
+                shape = CircleShape,
+                color = if (jetpackActive) Color(0xFF00BCD4) else HudGlassBg,
+                modifier = Modifier
+                    .size(48.dp)
+                    .border(1.5.dp, if (jetpackActive) Color.White else Color(0xFF00E5FF), CircleShape)
+                    .clickable { vm.toggleJetpack() }
+                    .testTag("hud_jetpack_btn")
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.RocketLaunch, contentDescription = "Jetpack", tint = Color.White, modifier = Modifier.size(19.dp))
+                    Text(if (jetpackActive) "Uçuyor" else "Jet", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+
+        if (TacticalGadgetType.NET_LAUNCHER.name in ownedGadgets || creativeMode) {
+            Surface(
+                shape = CircleShape,
+                color = HudGlassBg,
+                modifier = Modifier
+                    .size(48.dp)
+                    .border(1.5.dp, HoneyAmber, CircleShape)
+                    .clickable { vm.useNetLauncher() }
+                    .testTag("hud_net_launcher_btn")
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.Security, contentDescription = "Ağ Fırlat", tint = HoneyAmber, modifier = Modifier.size(19.dp))
+                    Text("Ağ", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+
+        if (TacticalGadgetType.TREASURE_SONAR.name in ownedGadgets) {
+            Surface(
+                shape = CircleShape,
+                color = HudGlassBg,
+                modifier = Modifier
+                    .size(48.dp)
+                    .border(1.5.dp, LeafEmerald, CircleShape)
+                    .clickable { vm.useTreasureSonar() }
+                    .testTag("hud_treasure_sonar_btn")
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.Explore, contentDescription = "Hazine Sonarı", tint = LeafEmerald, modifier = Modifier.size(19.dp))
+                    Text("Sonar", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
             }
         }
 
@@ -1812,14 +2050,22 @@ private fun BottomRightThumbCluster(
                 CrosshairHitKind.UPSTAIRS_TV -> "KANAL"
                 CrosshairHitKind.UPSTAIRS_SOFA -> "DİNLEN"
                 CrosshairHitKind.CORAL_DIVE_SPOT -> "DALIŞ YAP"
+                CrosshairHitKind.INTERWORLD_PORTAL -> "PORTAL"
+                CrosshairHitKind.PRESIDENTIAL_PALACE -> "SARAY"
+                CrosshairHitKind.WEDDING_VENUE -> "DÜĞÜN"
+                CrosshairHitKind.WEDDING_GIFT_CHEST -> "TAKI KAP!"
+                CrosshairHitKind.MOON_CRYSTAL -> "KRİSTAL"
+                CrosshairHitKind.TREASURE_CHEST -> "SANDIK KAZ"
+                CrosshairHitKind.AQUA_ZOO_BOOTH -> "AQUA ZOO"
+                CrosshairHitKind.LUXURY_VILLA_GATE -> "LÜKS VİLLA"
                 CrosshairHitKind.NONE -> if (activeTool == ActiveTool.BUILD_MODE) "İNŞA ET" else "ETKİLEŞ"
             }
-            val isUrgent = hit.kind == CrosshairHitKind.THIEF || hasActiveThief
+            val isUrgent = hit.kind == CrosshairHitKind.THIEF || hasActiveThief || hit.kind == CrosshairHitKind.WEDDING_GIFT_CHEST
             val btnBrush = if (isUrgent) {
                 BrushUrgent
             } else if (hit.kind == CrosshairHitKind.POLICE || hit.kind == CrosshairHitKind.POLICE_STATION) {
                 BrushPolice
-            } else if (hit.kind == CrosshairHitKind.DELIVERY_CRATE || hit.kind == CrosshairHitKind.CARGO_CRATE || hit.kind == CrosshairHitKind.COURIER || hit.kind == CrosshairHitKind.CARGO_DROP) {
+            } else if (hit.kind == CrosshairHitKind.DELIVERY_CRATE || hit.kind == CrosshairHitKind.CARGO_CRATE || hit.kind == CrosshairHitKind.COURIER || hit.kind == CrosshairHitKind.CARGO_DROP || hit.kind == CrosshairHitKind.TREASURE_CHEST) {
                 BrushCargo
             } else if (hit.kind == CrosshairHitKind.VET_CLINIC) {
                 BrushVet
@@ -1847,8 +2093,13 @@ private fun BottomRightThumbCluster(
                             hit.kind == CrosshairHitKind.CITY_DEALERSHIP || hit.kind == CrosshairHitKind.PARKED_VEHICLE -> Icons.Rounded.TwoWheeler
                             hit.kind == CrosshairHitKind.PIER_BOAT_DOCK -> Icons.Rounded.DirectionsBoat
                             hit.kind == CrosshairHitKind.SKY_TRAVEL_GATE -> Icons.Rounded.Map
-                            hit.kind == CrosshairHitKind.BANK_VAULT -> Icons.Rounded.AccountBalance
+                            hit.kind == CrosshairHitKind.BANK_VAULT || hit.kind == CrosshairHitKind.PRESIDENTIAL_PALACE -> Icons.Rounded.AccountBalance
                             hit.kind == CrosshairHitKind.TRADE_PORT -> Icons.Rounded.Public
+                            hit.kind == CrosshairHitKind.INTERWORLD_PORTAL || hit.kind == CrosshairHitKind.MOON_CRYSTAL -> Icons.Rounded.RocketLaunch
+                            hit.kind == CrosshairHitKind.WEDDING_VENUE || hit.kind == CrosshairHitKind.WEDDING_GIFT_CHEST -> Icons.Rounded.Celebration
+                            hit.kind == CrosshairHitKind.TREASURE_CHEST -> Icons.Rounded.Explore
+                            hit.kind == CrosshairHitKind.AQUA_ZOO_BOOTH -> Icons.Rounded.WaterDrop
+                            hit.kind == CrosshairHitKind.LUXURY_VILLA_GATE -> Icons.Rounded.Home
                             hit.kind == CrosshairHitKind.HELIPAD -> Icons.Rounded.Flight
                             hit.kind == CrosshairHitKind.BED || hit.kind == CrosshairHitKind.UPSTAIRS_SOFA -> Icons.Rounded.NightsStay
                             hit.kind == CrosshairHitKind.VET_CLINIC -> Icons.Rounded.LocalHospital
@@ -2296,12 +2547,25 @@ private fun HudStatPill(icon: ImageVector, tint: Color, text: String) {
 
 @Composable
 private fun CompactMinimapCard(
-    state: WorldUiState,
+    playerX: Float,
+    playerZ: Float,
+    yawDeg: Float,
+    currentCityId: String,
+    activeCargoContract: CityCargoContract?,
+    mapWaypointX: Float?,
+    mapWaypointZ: Float?,
+    chainBranches: List<ChainBranchState>,
+    coopPlayers: List<CoopRenderPlayer>,
+    coopMyUserId: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val curCity = CityAndChainCatalog.cityById(state.player.currentCityId)
-    val inOpenSea = state.playerZ > 45f || state.playerX < -280f || state.playerX > 330f || state.playerZ < -275f
+    val curCity = remember(currentCityId) { CityAndChainCatalog.cityById(currentCityId) }
+    val cityBranches = remember(currentCityId) { CityAndChainCatalog.branchesForCity(currentCityId) }
+    val ownedBranchIds = remember(chainBranches) { chainBranches.map { it.id }.toSet() }
+    val dashEffectLarge = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f) }
+    val dashEffectSmall = remember { PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f) }
+    val inOpenSea = playerZ > 45f || playerX < -280f || playerX > 330f || playerZ < -275f
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = HudGlassBg,
@@ -2319,9 +2583,9 @@ private fun CompactMinimapCard(
 
                 if (inOpenSea) {
                     // Ocean-scale mini radar showing all coastal cities & player route
-                    val globalX = curCity.seaWorldX + state.playerX
-                    val globalZ = curCity.seaWorldZ + state.playerZ
-                    val scale = minOf(w, h) / 1850f
+                    val globalX = curCity.seaWorldX + playerX
+                    val globalZ = curCity.seaWorldZ + playerZ
+                    val scale = minOf(w, h) / 2150f
                     val cx = w * 0.5f
                     val cy = h * 0.48f
 
@@ -2331,8 +2595,8 @@ private fun CompactMinimapCard(
                     )
 
                     val pPt = toScreen(globalX, globalZ)
-                    val wpX = state.mapWaypointX
-                    val wpZ = state.mapWaypointZ
+                    val wpX = mapWaypointX
+                    val wpZ = mapWaypointZ
                     if (wpX != null && wpZ != null) {
                         val wPt = toScreen(curCity.seaWorldX + wpX, curCity.seaWorldZ + wpZ)
                         drawLine(
@@ -2340,7 +2604,7 @@ private fun CompactMinimapCard(
                             start = pPt,
                             end = wPt,
                             strokeWidth = 2.2f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f)
+                            pathEffect = dashEffectLarge
                         )
                         drawCircle(color = Color(0xFF00E5FF), radius = 4.5f, center = wPt)
                     }
@@ -2349,6 +2613,7 @@ private fun CompactMinimapCard(
                         val isHere = city.id == curCity.id
                         val pinCol = when {
                             isHere -> HoneyAmber
+                            city.id == "WASHINGTON" -> Color(0xFF64B5F6)
                             city.id == "TOKYO" -> Color(0xFFE040FB)
                             city.id == "DUBAI" -> Color(0xFFFFD54F)
                             city.id == "MIAMI" -> Color(0xFF26D07C)
@@ -2356,12 +2621,12 @@ private fun CompactMinimapCard(
                         }
                         drawCircle(
                             color = pinCol,
-                            radius = if (isHere) 5.5f else 4.5f,
+                            radius = if (isHere) 5.5f else 4.0f,
                             center = pt
                         )
                     }
                     // Player heading arrow
-                    val rad = Math.toRadians(state.yawDeg.toDouble())
+                    val rad = Math.toRadians(yawDeg.toDouble())
                     val hx = sin(rad).toFloat()
                     val hy = -cos(rad).toFloat()
                     drawCircle(color = Color.White, radius = 4.5f, center = pPt)
@@ -2373,8 +2638,8 @@ private fun CompactMinimapCard(
                     )
                 } else {
                     // Local City + Coastline view centered around Metropolis
-                    val px = state.playerX
-                    val pz = state.playerZ
+                    val px = playerX
+                    val pz = playerZ
                     val span = 180f
                     fun toLocal(wx: Float, wz: Float): Offset = Offset(
                         ((wx - (px - span * 0.5f)) / span) * w,
@@ -2399,36 +2664,40 @@ private fun CompactMinimapCard(
                     val pierTop = toLocal(5.5f, 13.8f)
                     drawRect(color = Color(0xFFA0744F), topLeft = pierTop, size = Size(6f, 12f))
 
-                    // Landmarks: Shop, Boat Dock, Dealership, Airport
+                    // Landmarks: Shop, Boat Dock, Dealership, Airport, Palace, Wedding, Cosmic Port, Moon Base, Treasure Island, Aqua Zoo, Luxury Villa
                     drawCircle(color = LeafEmerald, radius = 4f, center = toLocal(4f, -3f))
                     drawCircle(color = Color(0xFF00E5FF), radius = 3.5f, center = toLocal(12.6f, 24.5f))
                     drawCircle(color = HoneyAmber, radius = 3.5f, center = toLocal(62.5f, -3.5f))
                     drawCircle(color = Color(0xFF90CAF9), radius = 3.5f, center = toLocal(-112f, -57f))
+                    drawCircle(color = Color(0xFFFFD54F), radius = 4.2f, center = toLocal(82f, -162f))
+                    drawCircle(color = Color(0xFFFF4081), radius = 4.2f, center = toLocal(-61.5f, -223f))
+                    drawCircle(color = Color(0xFF00F5D4), radius = 4.2f, center = toLocal(135f, 25f))
+                    drawCircle(color = Color(0xFFB39DDB), radius = 4.2f, center = toLocal(195f, 85f))
+                    drawCircle(color = Color(0xFFFFCA28), radius = 4.2f, center = toLocal(85f, 195f))
+                    drawCircle(color = Color(0xFF26C6DA), radius = 4.2f, center = toLocal(-125f, 28f))
+                    drawCircle(color = Color(0xFF66BB6A), radius = 4.2f, center = toLocal(-72f, 28f))
 
                     // Active city purchasable / owned branch shops
-                    val ownedBranchIds = state.chainBranches.map { it.id }.toSet()
-                    CityAndChainCatalog.chainBranches
-                        .filter { it.cityId == curCity.id }
-                        .forEach { def ->
-                            val bPt = toLocal(def.worldX, def.worldZ)
-                            val isOwned = def.id in ownedBranchIds
-                            drawCircle(color = Color.White, radius = 4.6f, center = bPt)
-                            drawCircle(
-                                color = if (isOwned) Color(0xFF26D07C) else Color(0xFFFFB300),
-                                radius = 3.3f,
-                                center = bPt
-                            )
-                        }
+                    for (def in cityBranches) {
+                        val bPt = toLocal(def.worldX, def.worldZ)
+                        val isOwned = def.id in ownedBranchIds
+                        drawCircle(color = Color.White, radius = 4.6f, center = bPt)
+                        drawCircle(
+                            color = if (isOwned) Color(0xFF26D07C) else Color(0xFFFFB300),
+                            radius = 3.3f,
+                            center = bPt
+                        )
+                    }
 
-                    val cargo = state.activeCargoContract
+                    val cargo = activeCargoContract
                     val pCenter = toLocal(px, pz)
                     if (cargo != null) {
                         val cPt = toLocal(cargo.targetX, cargo.targetZ)
                         drawLine(Color(0xFF26D07C), pCenter, cPt, strokeWidth = 1.6f)
                         drawCircle(color = Color(0xFF26D07C), radius = 4.5f, center = cPt)
                     }
-                    val wpX = state.mapWaypointX
-                    val wpZ = state.mapWaypointZ
+                    val wpX = mapWaypointX
+                    val wpZ = mapWaypointZ
                     if (wpX != null && wpZ != null) {
                         val wPt = toLocal(wpX, wpZ)
                         drawLine(
@@ -2436,13 +2705,13 @@ private fun CompactMinimapCard(
                             start = pCenter,
                             end = wPt,
                             strokeWidth = 2f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f)
+                            pathEffect = dashEffectSmall
                         )
                         drawCircle(color = Color(0xFF00E5FF), radius = 4f, center = wPt)
                     }
                     // Remote online co-op teammates in current city (bright cyan dots)
-                    state.coopPlayers.forEach { rp ->
-                        if (rp.userId != state.coopMyUserId && rp.cityId == curCity.id) {
+                    for (rp in coopPlayers) {
+                        if (rp.userId != coopMyUserId && rp.cityId == curCity.id) {
                             val rPt = toLocal(rp.x, rp.z)
                             drawCircle(color = Color.White, radius = 5.0f, center = rPt)
                             drawCircle(color = Color(0xFF00E5FF), radius = 3.5f, center = rPt)
@@ -2450,7 +2719,7 @@ private fun CompactMinimapCard(
                     }
 
                     // Player indicator & FOV cone
-                    val rad = Math.toRadians(state.yawDeg.toDouble())
+                    val rad = Math.toRadians(yawDeg.toDouble())
                     val hx = sin(rad).toFloat()
                     val hy = -cos(rad).toFloat()
                     val head = Offset(pCenter.x + hx * 11f, pCenter.y + hy * 11f)

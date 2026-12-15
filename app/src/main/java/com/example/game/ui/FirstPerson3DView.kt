@@ -47,7 +47,18 @@ fun FirstPerson3DView(
     var surfaceLayoutW by remember { mutableStateOf(0) }
     var surfaceLayoutH by remember { mutableStateOf(0) }
     var lastAppliedMaxLong by remember { mutableStateOf(0) }
+    var adaptiveResMul by remember { mutableStateOf(1.0f) }
     val targetMaxLong by rememberUpdatedState(maxRenderLongSidePx)
+    val effectiveMaxLong = (targetMaxLong * adaptiveResMul).roundToInt().coerceIn(420, targetMaxLong.coerceAtLeast(420))
+
+    androidx.compose.runtime.DisposableEffect(renderer) {
+        renderer.onAdaptiveResScaleChanged = { mul ->
+            glViewRef?.post { adaptiveResMul = mul }
+        }
+        onDispose {
+            renderer.onAdaptiveResScaleChanged = null
+        }
+    }
 
     fun applyFixedSurfaceResolution(view: GLSurfaceView, w: Int, h: Int, maxLong: Int) {
         if (w <= 0 || h <= 0) return
@@ -63,10 +74,12 @@ fun FirstPerson3DView(
         lastAppliedMaxLong = maxLong
     }
 
-    androidx.compose.runtime.LaunchedEffect(targetMaxLong, glViewRef, surfaceLayoutW, surfaceLayoutH) {
+    androidx.compose.runtime.LaunchedEffect(effectiveMaxLong, glViewRef, surfaceLayoutW, surfaceLayoutH) {
         val view = glViewRef ?: return@LaunchedEffect
-        if (surfaceLayoutW > 0 && surfaceLayoutH > 0 && lastAppliedMaxLong != targetMaxLong) {
-            applyFixedSurfaceResolution(view, surfaceLayoutW, surfaceLayoutH, targetMaxLong)
+        if (surfaceLayoutW > 0 && surfaceLayoutH > 0 &&
+            (lastAppliedMaxLong == 0 || kotlin.math.abs(lastAppliedMaxLong - effectiveMaxLong) >= 48)
+        ) {
+            applyFixedSurfaceResolution(view, surfaceLayoutW, surfaceLayoutH, effectiveMaxLong)
         }
     }
 
@@ -85,6 +98,8 @@ fun FirstPerson3DView(
         }
     }
 
+    val latestEffectiveMaxLong by rememberUpdatedState(effectiveMaxLong)
+
     AndroidView(
         factory = { ctx ->
             GLSurfaceView(ctx).apply {
@@ -101,7 +116,7 @@ fun FirstPerson3DView(
                     if (w > 0 && h > 0 && (w != oldW || h != oldH)) {
                         surfaceLayoutW = w
                         surfaceLayoutH = h
-                        applyFixedSurfaceResolution(v as GLSurfaceView, w, h, targetMaxLong)
+                        applyFixedSurfaceResolution(v as GLSurfaceView, w, h, latestEffectiveMaxLong)
                     }
                 }
                 glViewRef = this

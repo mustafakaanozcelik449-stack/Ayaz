@@ -166,6 +166,9 @@ fun ShopCatalogSheet(
                 OutlinedButton(onClick = { vm.buySupplyPack(false) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("buy_med_btn")) {
                     Text("+5 İlaç (95) [${state.player.medicineCount}]")
                 }
+                Button(onClick = { vm.openFeedMarketPanel() }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("open_feed_market_btn")) {
+                    Text("200 Yem (${state.discoveredFeedIds.size}/200)")
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

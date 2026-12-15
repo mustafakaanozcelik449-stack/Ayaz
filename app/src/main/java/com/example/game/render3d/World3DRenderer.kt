@@ -14,16 +14,20 @@ import com.example.game.engine.ParticlePool
 import com.example.game.engine.WorldUiState
 import com.example.game.model.ActiveTool
 import com.example.game.model.CityAndChainCatalog
+import com.example.game.model.CosmicAndNationCatalog
 import com.example.game.model.CourierPhase
 import com.example.game.model.DynamicWeatherType
+import com.example.game.model.EmpireAndAdventureCatalog
 import com.example.game.model.HabitatType
 import com.example.game.model.MegaContentCatalog
+import com.example.game.model.MythicCompanionDef
 import com.example.game.model.SpeciesCatalog
 import com.example.game.model.ThiefPhase
 import com.example.game.model.TurkeyClock
 import com.example.game.model.TurkeySeason
 import com.example.game.model.VehicleType
 import com.example.game.model.WorldRelicKind
+import com.example.game.model.WorldZone
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -137,12 +141,27 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private val trafficStopped = BooleanArray(16) { false }
     private var lastTrafficStepTime = -1f
     private var cachedCityDef = CityAndChainCatalog.cityById("MERKEZ")
+    private var cachedCityBranches: List<com.example.game.model.ChainBranchDef> = emptyList()
+    private var cachedCityRelics: List<com.example.game.model.WorldRelicDef> = emptyList()
+    private var cachedBranchRelicCityId = ""
+    private var cachedChainBranchesRef: List<com.example.game.model.ChainBranchState> = emptyList()
+    private val ownedBranchesById = HashMap<String, com.example.game.model.ChainBranchState>(8)
     private var cachedHabsRef: List<HabitatEntity> = emptyList()
     private var cachedAquaticHabs: List<HabitatEntity> = emptyList()
     private var habBoundMinX = -20f
     private var habBoundMaxX = 50f
     private var habBoundMinZ = -24f
     private var habBoundMaxZ = 14f
+    private val visibleChunks = ArrayList<StaticWorldChunk>(36)
+    private val texSlots = TexSlot.entries
+
+    // Adaptive GPU/CPU auto-scaler driven by EWMA real frame render work
+    var onAdaptiveResScaleChanged: ((Float) -> Unit)? = null
+    private var ewmaRenderMs = 12f
+    private var adaptiveQuality = 1.0f
+    private var adaptiveResMul = 1.0f
+    private var slowFrameStreak = 0
+    private var fastFrameStreak = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         boundVboId = -1
@@ -241,8 +260,11 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 float ndl = max(dot(n, uSunDir), 0.0);
                 float hemi = n.y * 0.22 + 0.78;
                 vec3 skyGroundFill = mix(vec3(0.86, 0.80, 0.72), vec3(0.95, 0.98, 1.04), n.y * 0.5 + 0.5);
-                float om = max(1.0 - max(dot(n, viewDir), 0.0), 0.0);
-                float rim = om * om * 0.12;
+                float rim = 0.0;
+                if (camLen < 45.0) {
+                    float om = max(1.0 - max(dot(n, viewDir), 0.0), 0.0);
+                    rim = om * om * 0.12;
+                }
 
                 // Bounding-guarded indoor check: skips 20 step() ops for outdoor/sky/pier pixels
                 float indoor = 0.0;
@@ -304,7 +326,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                         vec3 dL9 = vec3(62.5, 3.15, -3.5) - vWorldPos;
                         extraLight = (1.0 / (1.0 + 0.09 * dot(dL9, dL9))) * 0.48;
                     }
-                } else if (uNightFactor > 0.02) {
+                } else if (uNightFactor > 0.02 && abs(vWorldPos.x - 13.0) < 34.0 && abs(vWorldPos.z - 4.67) < 22.0 && vWorldPos.y < 8.5) {
                     vec3 dS1 = vec3(-6.0, 2.95, 4.67) - vWorldPos;
                     vec3 dS2 = vec3(6.5, 2.95, 4.67) - vWorldPos;
                     vec3 dS3 = vec3(18.0, 2.95, 4.67) - vWorldPos;
@@ -317,7 +339,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 }
 
                 float spec = 0.0;
-                if (specStrength > 0.0 && ndl > 0.0) {
+                if (specStrength > 0.0 && ndl > 0.0 && camLen < 52.0) {
                     vec3 halfVec = normalize(uSunDir + viewDir);
                     float ndh = max(dot(n, halfVec), 0.0);
                     float s2 = ndh * ndh;
@@ -452,8 +474,8 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val state = stateProvider?.invoke() ?: latestState
         val perf = state.perfSettings
         val preset = perf.graphicsPreset
-        val drawScale = (perf.drawDistanceMul * preset.drawDistScale).coerceIn(0.55f, 1.65f)
-        val detailSqScale = preset.detailDistSqScale
+        val drawScale = (perf.drawDistanceMul * preset.drawDistScale * (0.72f + 0.28f * adaptiveQuality)).coerceIn(0.45f, 1.65f)
+        val detailSqScale = preset.detailDistSqScale * (0.55f + 0.45f * adaptiveQuality)
         val weather = state.dynamicWeather
         val stormLightning = if (weather == DynamicWeatherType.STORM) {
             val cycle = state.simTimeSec % 9.2f
@@ -621,18 +643,39 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         if (uMvpLoc >= 0) GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, vpMatrix, 0)
         setTintAndMat(1f, 1f, 1f, 1f, -1f)
 
-        val chunkMaxDist = 114f * drawScale
-        for (chunk in staticChunks) {
-            if (!isVisible(chunk.cx, chunk.cz, chunk.radius, camX, camZ, lookX, lookZ, chunkMaxDist)) continue
-            for ((slot, mesh) in chunk.batches) {
-                if (mesh.vertexCount > 0) {
-                    textures.bind(slot)
+        val chunkMaxDist = 92f * drawScale
+        visibleChunks.clear()
+        for (ci in staticChunks.indices) {
+            val chunk = staticChunks[ci]
+            if (isVisible(chunk.cx, chunk.cz, chunk.radius, camX, camZ, lookX, lookZ, chunkMaxDist)) {
+                visibleChunks.add(chunk)
+            }
+        }
+        // Texture-slot outer batching eliminates ~45 redundant glBindTexture switches per frame
+        for (slotIdx in texSlots.indices) {
+            val slot = texSlots[slotIdx]
+            var slotBound = false
+            for (vi in visibleChunks.indices) {
+                val mesh = visibleChunks[vi].batches[slot]
+                if (mesh != null && mesh.vertexCount > 0) {
+                    if (!slotBound) {
+                        textures.bind(slot)
+                        slotBound = true
+                    }
                     drawMesh(mesh)
                 }
             }
         }
 
-        drawOpenOceanAndCityBeacons(camX, camZ, lookX, lookZ, cityDef, state.simTimeSec)
+        val indoorFarSkip = !isMounted && (
+            state.activeZone == WorldZone.ROOM ||
+                state.activeZone == WorldZone.UPSTAIRS ||
+                (state.activeZone == WorldZone.SHOP && camZ < -1.8f && lookZ < 0.35f)
+            )
+
+        if (!indoorFarSkip) {
+            drawOpenOceanAndCityBeacons(camX, camZ, lookX, lookZ, cityDef, state.simTimeSec)
+        }
 
         // Interactive Shop Open/Close Sign
         if (isVisible(4.2f, 1.82f, 1.5f, camX, camZ, lookX, lookZ, 44f)) {
@@ -716,7 +759,17 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 val pvY = if (state.player.parkedVehicleType.isWatercraft && !state.player.parkedVehicleType.isAircraft && onSea) {
                     -0.18f + sin(state.simTimeSec * 1.9f) * 0.04f * weather.waveAmpMul
                 } else 0f
-                drawVehicle3D(state.player.parkedVehicleType, pvx, pvY, pvz, yawDeg = 90f, time = state.simTimeSec, highDetail = isWithinDistSq(pvx, pvz, camX, camZ, 324f * detailSqScale))
+                val neonCol = EmpireAndAdventureCatalog.neonColorForId(state.activeNeonColorId)
+                drawVehicle3D(
+                    type = state.player.parkedVehicleType,
+                    x = pvx,
+                    y = pvY,
+                    z = pvz,
+                    yawDeg = 90f,
+                    time = state.simTimeSec,
+                    highDetail = isWithinDistSq(pvx, pvz, camX, camZ, 324f * detailSqScale),
+                    neonColor = neonCol
+                )
             }
         }
         if (isThirdPersonVehicle) {
@@ -727,6 +780,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             val weatherRoll = if (activeVehicle.isWatercraft && !activeVehicle.isAircraft && onSea) {
                 sin(state.simTimeSec * 1.6f) * 1.8f * (weather.waveAmpMul - 0.7f).coerceAtLeast(0f)
             } else 0f
+            val neonCol = EmpireAndAdventureCatalog.neonColorForId(state.activeNeonColorId)
             drawVehicle3D(
                 type = activeVehicle,
                 x = state.playerX,
@@ -739,7 +793,8 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 rollDeg = -state.vehicleRollDeg + weatherRoll,
                 wheelSpinDeg = state.wheelSpinDeg,
                 steerNormDeg = state.vehicleSteerNorm * 26f,
-                speedRatio = speedNormFov
+                speedRatio = speedNormFov,
+                neonColor = neonCol
             )
         }
 
@@ -791,19 +846,89 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             drawAirportBoardingMarker3D(-112.0f, -57.0f, state.simTimeSec)
         }
 
-        // Walk-In Chain Market Branches in the active city (owned vs for sale)
-        for (br in CityAndChainCatalog.chainBranches) {
-            if (br.cityId != state.player.currentCityId) continue
-            if (!isVisible(br.worldX, br.worldZ, 6.5f, camX, camZ, lookX, lookZ, 86f * drawScale)) continue
-            val brState = state.chainBranches.firstOrNull { it.id == br.id }
-            drawChainBranch3D(br, brState, state.simTimeSec, isWithinDistSq(br.worldX, br.worldZ, camX, camZ, 260f * detailSqScale))
+        // Presidential Palace / White House Dynamic Guards & Governed Beacon (X=82, Z=-150)
+        if (!indoorFarSkip && isVisible(82f, -155f, 18f, camX, camZ, lookX, lookZ, 95f * drawScale)) {
+            drawPalaceDynamics3D(state, camX, camZ, detailSqScale)
         }
 
-        // 120 Collectible 3D World Relics in active city (20 per city!)
-        for ((rIdx, relic) in MegaContentCatalog.worldRelics.withIndex()) {
-            if (relic.cityId != state.player.currentCityId) continue
+        // Golden Wedding Garden & Iso Wedding Raid Scene (X=-61.5, Z=-223)
+        if (!indoorFarSkip && isVisible(-61.5f, -223f, 22f, camX, camZ, lookX, lookZ, 92f * drawScale)) {
+            drawWeddingScene3D(state, camX, camZ, detailSqScale)
+        }
+
+        // Inter-World Cosmic Stargate & Spaceport (X=135, Z=25)
+        if (!indoorFarSkip && isVisible(135f, 25f, 14f, camX, camZ, lookX, lookZ, 98f * drawScale)) {
+            drawInterworldPortal3D(state, camX, camZ)
+        }
+
+        // Moon Base Crystals & Bio-Dome Lights (X=195, Z=85)
+        if (!indoorFarSkip && isVisible(195f, 85f, 32f, camX, camZ, lookX, lookZ, 118f * drawScale)) {
+            drawMoonBaseDynamics3D(state, camX, camZ)
+        }
+
+        // Pirate Treasure Island Chests & Lanterns (X=85, Z=195)
+        if (!indoorFarSkip && isVisible(85f, 195f, 26f, camX, camZ, lookX, lookZ, 118f * drawScale)) {
+            drawTreasureIslandDynamics3D(state, camX, camZ)
+        }
+
+        // Aqua Zoo Marine Park Swimming Sharks & Rays (X=-125, Z=28)
+        if (!indoorFarSkip && isVisible(-125f, 28f, 28f, camX, camZ, lookX, lookZ, 105f * drawScale)) {
+            drawAquaZooDynamics3D(state, camX, camZ, detailSqScale)
+        }
+
+        // Waterfront Luxury Villa Upgrades (X=-72, Z=28)
+        if (!indoorFarSkip && isVisible(-72f, 28f, 24f, camX, camZ, lookX, lookZ, 96f * drawScale)) {
+            drawLuxuryVillaDynamics3D(state, camX, camZ)
+        }
+
+        // Player Empire Custom Billboards
+        if (!indoorFarSkip && state.ownedBillboards.isNotEmpty()) {
+            drawEmpireBillboards3D(state, camX, camZ, lookX, lookZ, drawScale)
+        }
+
+        // Active 3D Mythic Companion Pet flying beside player
+        state.activeCompanion?.let { comp ->
+            drawActiveCompanion3D(
+                comp = comp,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                lookX = lookX,
+                lookZ = lookZ,
+                rightX = rightX,
+                rightZ = rightZ,
+                yawDeg = state.yawDeg,
+                time = state.simTimeSec,
+                isThirdPerson = isThirdPersonVehicle,
+                playerX = state.playerX,
+                playerY = state.playerFloorY + 1.5f,
+                playerZ = state.playerZ
+            )
+        }
+
+        // Walk-In Chain Market Branches & 20 Relics in the active city (O(1) cached per city!)
+        val activeCityId = state.player.currentCityId
+        if (cachedBranchRelicCityId != activeCityId) {
+            cachedBranchRelicCityId = activeCityId
+            cachedCityBranches = CityAndChainCatalog.branchesForCity(activeCityId)
+            cachedCityRelics = MegaContentCatalog.worldRelics.filter { it.cityId == activeCityId }
+        }
+        if (state.chainBranches !== cachedChainBranchesRef) {
+            cachedChainBranchesRef = state.chainBranches
+            ownedBranchesById.clear()
+            for (bs in state.chainBranches) ownedBranchesById[bs.id] = bs
+        }
+        for (br in cachedCityBranches) {
+            if (!isVisible(br.worldX, br.worldZ, 6.5f, camX, camZ, lookX, lookZ, 82f * drawScale)) continue
+            val brState = ownedBranchesById[br.id]
+            drawChainBranch3D(br, brState, state.simTimeSec, isWithinDistSq(br.worldX, br.worldZ, camX, camZ, 196f * detailSqScale))
+        }
+
+        // Collectible 3D World Relics in active city (20 per city!)
+        for (rIdx in cachedCityRelics.indices) {
+            val relic = cachedCityRelics[rIdx]
             if (relic.id in state.collectedRelics) continue
-            if (!isVisible(relic.worldX, relic.worldZ, 1.4f, camX, camZ, lookX, lookZ, 44f * drawScale)) continue
+            if (!isVisible(relic.worldX, relic.worldZ, 1.4f, camX, camZ, lookX, lookZ, 38f * drawScale)) continue
             drawWorldRelic3D(relic, state.simTimeSec, rIdx)
         }
 
@@ -867,12 +992,12 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             for (hab in state.habitats) {
                 val hx = hab.gridX.toFloat()
                 val hz = hab.gridY.toFloat()
-                if (!isVisible(hx, hz, 3.4f, camX, camZ, lookX, lookZ, 32f)) continue
+                if (!isVisible(hx, hz, 3.4f, camX, camZ, lookX, lookZ, 26f * drawScale)) continue
                 val dx = hx - camX
                 val dz = hz - camZ
                 val dSq = dx * dx + dz * dz
-                val highDetail = dSq < 144f // within 12m -> render full facial/micro detail
-                val farLod = dSq > 484f     // beyond 22m -> ultra-light silhouette LOD
+                val highDetail = dSq < 36f * detailSqScale // within ~6m -> render full facial/micro detail
+                val farLod = dSq > 225f * detailSqScale    // beyond ~15m -> ultra-light silhouette LOD
                 val inhabitants = creaturesByHab[hab.id].orEmpty()
                 val eggsHere = eggsByHab[hab.id].orEmpty()
                 if (hab.type.isAquatic) {
@@ -900,7 +1025,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val ped3X = if (p3Cycle < 48f) -12f + p3Cycle else 36f - (p3Cycle - 48f)
         val ped3Yaw = if (p3Cycle < 48f) 90f else -90f
 
-        if (isVisible(ped1X, 3.55f, 1.8f, camX, camZ, lookX, lookZ, 28f)) {
+        if (isVisible(ped1X, 3.55f, 1.8f, camX, camZ, lookX, lookZ, 22f * drawScale)) {
             drawArticulatedPerson3D(
                 x = ped1X,
                 z = 3.55f,
@@ -915,10 +1040,10 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 time = state.simTimeSec,
                 phaseOffset = 0f,
                 hasCap = true,
-                highDetail = isWithinDistSq(ped1X, 3.55f, camX, camZ, 121f)
+                highDetail = isWithinDistSq(ped1X, 3.55f, camX, camZ, 36f * detailSqScale)
             )
         }
-        if (isVisible(ped2X, 4.25f, 1.8f, camX, camZ, lookX, lookZ, 28f)) {
+        if (isVisible(ped2X, 4.25f, 1.8f, camX, camZ, lookX, lookZ, 22f * drawScale)) {
             drawArticulatedPerson3D(
                 x = ped2X,
                 z = 4.25f,
@@ -933,10 +1058,10 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 time = state.simTimeSec,
                 phaseOffset = 1.8f,
                 hairStyle = 1,
-                highDetail = isWithinDistSq(ped2X, 4.25f, camX, camZ, 121f)
+                highDetail = isWithinDistSq(ped2X, 4.25f, camX, camZ, 36f * detailSqScale)
             )
         }
-        if (isVisible(ped3X, 11.8f, 1.8f, camX, camZ, lookX, lookZ, 28f)) {
+        if (isVisible(ped3X, 11.8f, 1.8f, camX, camZ, lookX, lookZ, 22f * drawScale)) {
             drawArticulatedPerson3D(
                 x = ped3X,
                 z = 11.8f,
@@ -952,12 +1077,12 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 phaseOffset = 3.1f,
                 hairStyle = 2,
                 hasGlasses = true,
-                highDetail = isWithinDistSq(ped3X, 11.8f, camX, camZ, 121f)
+                highDetail = isWithinDistSq(ped3X, 11.8f, camX, camZ, 36f * detailSqScale)
             )
         }
 
-        // Dense Metropolis Sidewalk Crowds (preset-scaled count, frustum + distance culled)
-        val crowdCap = (CITY_CROWD_ROUTES.size * preset.crowdScale).toInt().coerceIn(4, CITY_CROWD_ROUTES.size)
+        // Dense Metropolis Sidewalk Crowds (preset + adaptive scaled count, frustum + distance culled, skipped indoors)
+        val crowdCap = if (indoorFarSkip) 0 else (CITY_CROWD_ROUTES.size * preset.crowdScale * adaptiveQuality).toInt().coerceIn(3, CITY_CROWD_ROUTES.size)
         for (i in 0 until crowdCap) {
             val cr = CITY_CROWD_ROUTES[i]
             val dxSpan = cr.x2 - cr.x1
@@ -970,9 +1095,9 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             val u = if (forward) (tMod / travelSec) else (2f - tMod / travelSec)
             val px = cr.x1 + dxSpan * u
             val pz = cr.z1 + dzSpan * u
-            if (!isVisible(px, pz, 1.8f, camX, camZ, lookX, lookZ, 42f * drawScale)) continue
+            if (!isVisible(px, pz, 1.8f, camX, camZ, lookX, lookZ, 32f * drawScale)) continue
             val yaw = if (forward) cr.yawFwd else cr.yawBack
-            if (isWithinDistSq(px, pz, camX, camZ, 169f * detailSqScale)) {
+            if (isWithinDistSq(px, pz, camX, camZ, 100f * detailSqScale)) {
                 drawArticulatedPerson3D(
                     x = px,
                     z = pz,
@@ -988,7 +1113,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     phaseOffset = cr.phase,
                     hairStyle = i % 3,
                     hasCap = (i % 5 == 0),
-                    highDetail = isWithinDistSq(px, pz, camX, camZ, 81f * detailSqScale)
+                    highDetail = isWithinDistSq(px, pz, camX, camZ, 36f * detailSqScale)
                 )
             } else {
                 drawCrowdPersonLite(px, pz, yaw, cr.speed, cr.shirt, cr.pants, cr.hair, state.simTimeSec, cr.phase)
@@ -998,7 +1123,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // Live Moving Avenue & Boulevard City Traffic + Red-Light Braking + Parked Street Vehicles
         val dtTraffic = if (lastTrafficStepTime < 0f) 0.016f else (state.simTimeSec - lastTrafficStepTime).coerceIn(0f, 0.09f)
         lastTrafficStepTime = state.simTimeSec
-        val trafficCap = (CITY_TRAFFIC_ROUTES.size * preset.trafficScale).toInt().coerceIn(4, CITY_TRAFFIC_ROUTES.size)
+        val trafficCap = if (indoorFarSkip) 0 else (CITY_TRAFFIC_ROUTES.size * preset.trafficScale * adaptiveQuality).toInt().coerceIn(3, CITY_TRAFFIC_ROUTES.size)
         for (i in 0 until trafficCap) {
             val tr = CITY_TRAFFIC_ROUTES[i]
             val dxSpan = tr.x2 - tr.x1
@@ -1010,7 +1135,9 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             var isRedStop = false
             if (tr.z1 == 6.6f || tr.z1 == 9.2f) {
                 val dirX = if (dxSpan >= 0f) 1f else -1f
-                for (tl in com.example.game.engine.WorldExpansionEngine.boulevardTrafficLights) {
+                val tlList = com.example.game.engine.WorldExpansionEngine.boulevardTrafficLights
+                for (ti in tlList.indices) {
+                    val tl = tlList[ti]
                     val ahead = (tl.x - curX) * dirX
                     if (ahead in 2.6f..9.2f) {
                         val sig = com.example.game.engine.WorldExpansionEngine.trafficLightSignal(state.simTimeSec, tl.phaseOffsetSec)
@@ -1028,7 +1155,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             val prog = (trafficDist[i] / len).coerceIn(0f, 1f)
             val vx = tr.x1 + dxSpan * prog
             val vz = tr.z1 + dzSpan * prog
-            if (!isVisible(vx, vz, 3.2f, camX, camZ, lookX, lookZ, 54f * drawScale)) continue
+            if (!isVisible(vx, vz, 3.2f, camX, camZ, lookX, lookZ, 44f * drawScale)) continue
             drawVehicle3D(
                 type = tr.vehicle,
                 x = vx,
@@ -1036,22 +1163,24 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 z = vz,
                 yawDeg = tr.yawDeg,
                 time = state.simTimeSec,
-                highDetail = isWithinDistSq(vx, vz, camX, camZ, 256f * detailSqScale),
+                highDetail = isWithinDistSq(vx, vz, camX, camZ, 121f * detailSqScale),
                 wheelSpinDeg = if (isRedStop) 0f else (state.simTimeSec * tr.speed * 112f) % 360f
             )
         }
-        for (i in PARKED_CITY_CARS.indices) {
-            val pc = PARKED_CITY_CARS[i]
-            if (!isVisible(pc.x, pc.z, 2.5f, camX, camZ, lookX, lookZ, 44f * drawScale)) continue
-            drawVehicle3D(
-                type = pc.vehicle,
-                x = pc.x,
-                y = 0f,
-                z = pc.z,
-                yawDeg = pc.yawDeg,
-                time = state.simTimeSec,
-                highDetail = false
-            )
+        if (!indoorFarSkip) {
+            for (i in PARKED_CITY_CARS.indices) {
+                val pc = PARKED_CITY_CARS[i]
+                if (!isVisible(pc.x, pc.z, 2.5f, camX, camZ, lookX, lookZ, 36f * drawScale)) continue
+                drawVehicle3D(
+                    type = pc.vehicle,
+                    x = pc.x,
+                    y = 0f,
+                    z = pc.z,
+                    yawDeg = pc.yawDeg,
+                    time = state.simTimeSec,
+                    highDetail = false
+                )
+            }
         }
 
         // Veterinarian Dr. Selin inside Veteriner Kliniği (X = 40.5, Z = -3.5)
@@ -1079,7 +1208,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 headLookOffsetDeg = vetLook,
                 hairStyle = 1,
                 hasGlasses = true,
-                highDetail = isWithinDistSq(40.5f, -3.5f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(40.5f, -3.5f, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1107,7 +1236,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 phaseOffset = 0.3f,
                 headLookOffsetDeg = copLook,
                 isPolice = true,
-                highDetail = isWithinDistSq(-42.0f, -3.8f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(-42.0f, -3.8f, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1135,7 +1264,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 phaseOffset = 1.4f,
                 headLookOffsetDeg = dealerLook,
                 hasCap = true,
-                highDetail = isWithinDistSq(62.5f, -3.8f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(62.5f, -3.8f, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1156,7 +1285,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 hasApron = false,
                 time = state.simTimeSec,
                 phaseOffset = 0.8f,
-                highDetail = isWithinDistSq(contract.targetX, contract.targetZ, camX, camZ, 144f)
+                highDetail = isWithinDistSq(contract.targetX, contract.targetZ, camX, camZ, 49f * detailSqScale)
             )
             if (contract.hasScammer && !contract.scammerExposed) {
                 val sx = contract.targetX + contract.scammerOffsetX
@@ -1177,7 +1306,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     phaseOffset = 2.1f,
                     hasGlasses = true,
                     hasCap = true,
-                    highDetail = isWithinDistSq(sx, sz, camX, camZ, 144f)
+                    highDetail = isWithinDistSq(sx, sz, camX, camZ, 49f * detailSqScale)
                 )
                 textures.bind(TexSlot.WHITE)
                 drawPrimitive(
@@ -1227,7 +1356,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 time = state.simTimeSec,
                 phaseOffset = 0.6f,
                 hasCap = true,
-                highDetail = isWithinDistSq(courier.worldX, courier.worldZ, camX, camZ, 144f)
+                highDetail = isWithinDistSq(courier.worldX, courier.worldZ, camX, camZ, 49f * detailSqScale)
             )
             if (courier.phase == CourierPhase.WAITING_CODE) {
                 textures.bind(TexSlot.WHITE)
@@ -1270,7 +1399,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 phaseOffset = 1.2f,
                 headLookOffsetDeg = cashierLook,
                 hairStyle = 1,
-                highDetail = isWithinDistSq(7.0f, -2.18f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(7.0f, -2.18f, camX, camZ, 49f * detailSqScale)
             )
         }
         val appCycle = (state.simTimeSec * 0.85f) % 16f
@@ -1303,7 +1432,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 phaseOffset = 2.4f,
                 headLookOffsetDeg = if (appWalking) 0f else sin(state.simTimeSec * 1.4f) * 20f,
                 hairStyle = 0,
-                highDetail = isWithinDistSq(appX, -4.8f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(appX, -4.8f, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1326,7 +1455,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 headLookOffsetDeg = sin(state.simTimeSec * 1.1f) * 22f,
                 hairStyle = 2,
                 hasGlasses = true,
-                highDetail = isWithinDistSq(3.2f, -4.4f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(3.2f, -4.4f, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1365,7 +1494,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 hairStyle = custStyle,
                 hasGlasses = custGlasses,
                 hasCap = custCap,
-                highDetail = isWithinDistSq(6.8f, -0.6f, camX, camZ, 144f)
+                highDetail = isWithinDistSq(6.8f, -0.6f, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1398,7 +1527,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 hasGlasses = thief.accessoryLabel.contains("Gözlüğü"),
                 hasCap = thief.accessoryLabel.contains("Bere"),
                 hasStolenPetCage = isFleeing && thief.stolenCreatureName.isNotBlank(),
-                highDetail = isWithinDistSq(thief.worldX, thief.worldZ, camX, camZ, 144f)
+                highDetail = isWithinDistSq(thief.worldX, thief.worldZ, camX, camZ, 49f * detailSqScale)
             )
         }
 
@@ -1430,7 +1559,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 phaseOffset = 0.4f,
                 hasGlasses = true,
                 isPolice = true,
-                highDetail = isWithinDistSq(police.worldX, police.worldZ, camX, camZ, 144f)
+                highDetail = isWithinDistSq(police.worldX, police.worldZ, camX, camZ, 49f * detailSqScale)
             )
 
             // Parked 3D Police Patrol Car along neighborhood boulevard curb
@@ -1592,56 +1721,24 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         if (isVisible(-38.0f, 8.6f, 2.4f, camX, camZ, lookX, lookZ, 32f * drawScale)) {
             drawPrimitive(unitCylinderLow, -38.0f, 0.025f, 8.6f, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.24f)
         }
-        for (i in PARKED_CITY_CARS.indices) {
-            val pc = PARKED_CITY_CARS[i]
-            if (isVisible(pc.x, pc.z, 2.2f, camX, camZ, lookX, lookZ, 28f * drawScale)) {
-                drawPrimitive(unitCylinderLow, pc.x, 0.022f, pc.z, 3.6f, 0.014f, 2.0f, Color.Black, alpha = 0.22f)
+        if (!indoorFarSkip) {
+            for (i in PARKED_CITY_CARS.indices) {
+                val pc = PARKED_CITY_CARS[i]
+                if (isVisible(pc.x, pc.z, 2.2f, camX, camZ, lookX, lookZ, 28f * drawScale)) {
+                    drawPrimitive(unitCylinderLow, pc.x, 0.022f, pc.z, 3.6f, 0.014f, 2.0f, Color.Black, alpha = 0.22f)
+                }
             }
         }
         for (tile in state.tiles.values) {
             val tx = tile.gridX.toFloat()
             val tz = tile.gridY.toFloat()
-            if (isVisible(tx, tz, 1.8f, camX, camZ, lookX, lookZ, 24f * drawScale)) {
-                drawPrimitive(unitCylinderLow, tx, 0.014f, tz, 1.65f, 0.012f, 1.65f, Color.Black, alpha = 0.20f)
-            }
-        }
-        // Soft Ground Contact Shadows under Moving Traffic, Patrol Cruiser, Parked Cars & Garden Props
-        for (i in 0 until trafficCap) {
-            val tr = CITY_TRAFFIC_ROUTES[i]
-            val dxSpan = tr.x2 - tr.x1
-            val dzSpan = tr.z2 - tr.z1
-            val len = sqrt(dxSpan * dxSpan + dzSpan * dzSpan).coerceAtLeast(1f)
-            val prog = (trafficDist[i].coerceAtLeast(0f) / len).coerceIn(0f, 1f)
-            val vx = tr.x1 + dxSpan * prog
-            val vz = tr.z1 + dzSpan * prog
-            if (!isVisible(vx, vz, 2.4f, camX, camZ, lookX, lookZ, 34f * drawScale)) continue
-            val isLong = tr.vehicle == VehicleType.CONTAINER_HAULER || tr.vehicle == VehicleType.PANEL_VAN
-            val sx = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) (if (isLong) 5.2f else 3.8f) else 2.2f
-            val sz = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) 2.2f else (if (isLong) 5.2f else 3.8f)
-            drawPrimitive(unitCylinderLow, vx, 0.025f, vz, sx, 0.014f, sz, Color.Black, alpha = 0.24f)
-        }
-        if (isVisible(patrolX, patrolZ, 2.4f, camX, camZ, lookX, lookZ, 40f * drawScale)) {
-            drawPrimitive(unitCylinderLow, patrolX, 0.025f, patrolZ, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.26f)
-        }
-        if (isVisible(-38.0f, 8.6f, 2.4f, camX, camZ, lookX, lookZ, 32f * drawScale)) {
-            drawPrimitive(unitCylinderLow, -38.0f, 0.025f, 8.6f, 4.2f, 0.014f, 2.1f, Color.Black, alpha = 0.24f)
-        }
-        for (i in PARKED_CITY_CARS.indices) {
-            val pc = PARKED_CITY_CARS[i]
-            if (isVisible(pc.x, pc.z, 2.2f, camX, camZ, lookX, lookZ, 28f * drawScale)) {
-                drawPrimitive(unitCylinderLow, pc.x, 0.022f, pc.z, 3.6f, 0.014f, 2.0f, Color.Black, alpha = 0.22f)
-            }
-        }
-        for (tile in state.tiles.values) {
-            val tx = tile.gridX.toFloat()
-            val tz = tile.gridY.toFloat()
-            if (isVisible(tx, tz, 1.8f, camX, camZ, lookX, lookZ, 24f * drawScale)) {
+            if (isVisible(tx, tz, 1.8f, camX, camZ, lookX, lookZ, 22f * drawScale)) {
                 drawPrimitive(unitCylinderLow, tx, 0.014f, tz, 1.65f, 0.012f, 1.65f, Color.Black, alpha = 0.20f)
             }
         }
 
         GLES20.glDisable(GLES20.GL_CULL_FACE)
-        if (isVisible(15f, -4f, 44f, camX, camZ, lookX, lookZ, 74f)) {
+        if (isVisible(15f, -4f, 44f, camX, camZ, lookX, lookZ, 48f * drawScale)) {
             staticGlassMesh?.let { gMesh ->
                 if (uModelLoc >= 0) GLES20.glUniformMatrix4fv(uModelLoc, 1, false, identityMatrix, 0)
                 if (uMvpLoc >= 0) GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, vpMatrix, 0)
@@ -1654,8 +1751,8 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             for (hab in cachedAquaticHabs) {
                 val hx = hab.gridX.toFloat()
                 val hz = hab.gridY.toFloat()
-                if (isVisible(hx, hz, 3.4f, camX, camZ, lookX, lookZ, 30f)) {
-                    drawAquaticGlassAndBubbles(hab, state.simTimeSec, highDetail = isWithinDistSq(hx, hz, camX, camZ, 144f))
+                if (isVisible(hx, hz, 3.4f, camX, camZ, lookX, lookZ, 24f * drawScale)) {
+                    drawAquaticGlassAndBubbles(hab, state.simTimeSec, highDetail = isWithinDistSq(hx, hz, camX, camZ, 49f * detailSqScale))
                 }
             }
         }
@@ -1681,7 +1778,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
         }
 
-        // Dynamic 3D Rain / Storm / Snow Precipitation (lightweight preset-capped streaks)
+        // Dynamic 3D Rain / Storm / Snow Precipitation (lightweight preset + adaptive capped streaks)
         if (weather == DynamicWeatherType.RAIN || weather == DynamicWeatherType.STORM || weather == DynamicWeatherType.SNOW) {
             drawWeatherPrecipitation3D(
                 weather = weather,
@@ -1691,7 +1788,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 lookX = lookX,
                 lookZ = lookZ,
                 time = state.simTimeSec,
-                cap = preset.weatherParticleCap
+                cap = (preset.weatherParticleCap * adaptiveQuality).toInt().coerceAtLeast(10)
             )
         }
 
@@ -1710,14 +1807,66 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             boundVboId = 0
         }
 
-        // Smooth FPS target frame pacing (30 / 45 / 60 FPS)
-        val targetMs = 1000L / perf.targetFps.coerceIn(30, 60)
-        val elapsedMs = (System.nanoTime() - frameStartNs) / 1_000_000L
-        val sleepMs = targetMs - elapsedMs
-        if (sleepMs in 1L..32L) {
-            try {
-                Thread.sleep(sleepMs)
-            } catch (_: InterruptedException) { }
+        // Measure real render work BEFORE frame pacing for smooth EWMA adaptive quality scaling
+        val renderWorkMs = (System.nanoTime() - frameStartNs) / 1_000_000f
+        ewmaRenderMs = ewmaRenderMs * 0.90f + renderWorkMs * 0.10f
+        val budgetMs = when {
+            perf.targetFps <= 32 -> 28f
+            perf.targetFps <= 48 -> 20f
+            else -> 15.5f
+        }
+        if (ewmaRenderMs > budgetMs * 1.15f) {
+            fastFrameStreak = 0
+            slowFrameStreak++
+            if (slowFrameStreak >= 12) {
+                slowFrameStreak = 0
+                if (adaptiveQuality > 0.50f) {
+                    adaptiveQuality = (adaptiveQuality - 0.14f).coerceAtLeast(0.50f)
+                }
+                val nextRes = when {
+                    adaptiveQuality <= 0.58f -> 0.66f
+                    adaptiveQuality <= 0.72f -> 0.76f
+                    adaptiveQuality <= 0.88f -> 0.86f
+                    else -> 1.0f
+                }
+                if (nextRes != adaptiveResMul) {
+                    adaptiveResMul = nextRes
+                    onAdaptiveResScaleChanged?.invoke(nextRes)
+                }
+            }
+        } else if (ewmaRenderMs < budgetMs * 0.74f) {
+            slowFrameStreak = 0
+            fastFrameStreak++
+            if (fastFrameStreak >= 80) {
+                fastFrameStreak = 0
+                if (adaptiveQuality < 1.0f) {
+                    adaptiveQuality = (adaptiveQuality + 0.10f).coerceAtMost(1.0f)
+                }
+                val nextRes = when {
+                    adaptiveQuality >= 0.95f -> 1.0f
+                    adaptiveQuality >= 0.80f -> 0.86f
+                    adaptiveQuality >= 0.65f -> 0.76f
+                    else -> 0.66f
+                }
+                if (nextRes != adaptiveResMul) {
+                    adaptiveResMul = nextRes
+                    onAdaptiveResScaleChanged?.invoke(nextRes)
+                }
+            }
+        } else {
+            slowFrameStreak = 0
+            fastFrameStreak = 0
+        }
+
+        // Only sleep when capped below 55 FPS (let Choreographer/vsync handle 60 FPS without stutter)
+        if (perf.targetFps < 55) {
+            val targetMs = 1000L / perf.targetFps.coerceIn(30, 50)
+            val sleepMs = targetMs - renderWorkMs.toLong()
+            if (sleepMs in 1L..32L) {
+                try {
+                    Thread.sleep(sleepMs)
+                } catch (_: InterruptedException) { }
+            }
         }
     }
 
@@ -1916,6 +2065,275 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         drawLocalMesh(unitCube, 3.4f * pulse, 0f, 0f, 0.36f, 5.4f, 0.36f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
         drawLocalMesh(unitCube, 0f, 2.7f * pulse, 0f, 7.1f, 0.36f, 0.36f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
         drawLocalMesh(unitCube, 0f, -2.7f * pulse, 0f, 7.1f, 0.36f, 0.36f, Color(0xFF26D07C), mat = MatId.EMISSIVE)
+        pop()
+    }
+
+    private fun drawPalaceDynamics3D(state: WorldUiState, camX: Float, camZ: Float, detailSqScale: Float) {
+        val t = state.simTimeSec
+        val cityId = state.player.currentCityId
+        val pal = CosmicAndNationCatalog.palaceForCity(cityId)
+        val isGoverned = state.governedCountries.any { it.cityId == cityId }
+        val high = isWithinDistSq(82f, -155f, camX, camZ, 680f * detailSqScale)
+
+        textures.bind(TexSlot.WHITE)
+        val orbCol = if (isGoverned) Color(0xFFFFD54F) else pal.bannerTint
+        val beaconY = 14.4f + sin(t * 2.4f) * 0.25f
+        drawPrimitive(unitSphereLow, 82.0f, beaconY, -154.0f, 0.72f, 0.72f, 0.72f, orbCol, mat = MatId.EMISSIVE)
+        // Floating Crown / Raid Pedestal on Front Red Carpet
+        drawPrimitive(unitCube, 82.0f, 0.45f, -151.8f, 1.4f, 0.90f, 0.90f, Color(0xFF1F2A38))
+        drawPrimitive(unitCube, 82.0f, 1.08f + sin(t * 3.5f) * 0.08f, -151.8f, 0.42f, 0.42f, 0.42f, if (isGoverned) Color(0xFF26D07C) else Color(0xFFFFD54F), rotY = t * 55f, mat = MatId.EMISSIVE)
+
+        // Two Articulated Palace Guards flanking the Portico Steps
+        val guardCoat = if (isGoverned) Color(0xFF1B5E20) else Color(0xFF1A237E)
+        drawArticulatedPerson3D(
+            x = 78.8f, z = -153.8f, facingYawDeg = 180f, walkSpeed = 0f,
+            shirtColor = guardCoat, pantsColor = Color(0xFF14181F), hairColor = Color(0xFF212121),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 0.4f, hasCap = true, isPolice = true, highDetail = high
+        )
+        drawArticulatedPerson3D(
+            x = 85.2f, z = -153.8f, facingYawDeg = 180f, walkSpeed = 0f,
+            shirtColor = guardCoat, pantsColor = Color(0xFF14181F), hairColor = Color(0xFF3E2723),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 1.9f, hasCap = true, isPolice = true, highDetail = high
+        )
+    }
+
+    private fun drawWeddingScene3D(state: WorldUiState, camX: Float, camZ: Float, detailSqScale: Float) {
+        val t = state.simTimeSec
+        val activeRaid = state.activeWeddingRaid
+        val chestLooted = activeRaid?.chestLootCollected == true
+        val high = isWithinDistSq(-61.5f, -223f, camX, camZ, 780f * detailSqScale)
+
+        textures.bind(TexSlot.WHITE)
+        // Festive Disco & Confetti String Glow (Flashes red/magenta during active Wedding Raid!)
+        val partyCol = if (activeRaid != null) {
+            if (((t * 7f).toInt() % 2) == 0) Color(0xFFFF1744) else Color(0xFFFFD54F)
+        } else {
+            if (((t * 2f).toInt() % 2) == 0) Color(0xFFFF80AB) else Color(0xFF00E5FF)
+        }
+        for (lx in listOf(-72f, -66f, -57f, -51f)) {
+            drawPrimitive(unitSphereLow, lx, 4.4f + sin(t * 3f + lx) * 0.15f, -222f, 0.34f, 0.34f, 0.34f, partyCol, mat = MatId.EMISSIVE)
+        }
+
+        // Golden Takı Sandığı (Wedding Gift Chest) in front of the Wedding Arch (-61.5, -226.8)
+        if (!chestLooted) {
+            textures.bind(TexSlot.WOOD)
+            drawPrimitive(unitCube, -61.5f, 0.42f, -226.8f, 1.35f, 0.72f, 0.85f, Color(0xFF5D4037), mat = MatId.WOOD)
+            textures.bind(TexSlot.WHITE)
+            drawPrimitive(unitCube, -61.5f, 0.82f, -226.8f, 1.40f, 0.16f, 0.90f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
+            drawPrimitive(unitCube, -61.5f, 1.38f + sin(t * 4.2f) * 0.12f, -226.8f, 0.32f, 0.32f, 0.32f, Color(0xFFFF4081), rotY = t * 80f, mat = MatId.EMISSIVE)
+        }
+
+        // Articulated Groom / Patron İso & Bride under Floral Arch (-62.6 & -60.4, Z=-232.2)
+        val panicDance = if (activeRaid != null) 1.5f else 0.3f
+        drawArticulatedPerson3D(
+            x = -62.5f, z = -232.0f, facingYawDeg = 175f, walkSpeed = panicDance,
+            shirtColor = Color(0xFF1A1D24), pantsColor = Color(0xFF111318), hairColor = Color(0xFF212121),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 0.2f, hasGlasses = true, highDetail = high
+        )
+        drawArticulatedPerson3D(
+            x = -60.5f, z = -232.0f, facingYawDeg = 185f, walkSpeed = panicDance,
+            shirtColor = Color(0xFFFDFBF7), pantsColor = Color(0xFFFFF8FB), hairColor = Color(0xFF5D4037),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 1.4f, hairStyle = 1, highDetail = high
+        )
+        // DJ on Stage (-75.5, -222.0)
+        drawArticulatedPerson3D(
+            x = -75.5f, z = -222.0f, facingYawDeg = 90f, walkSpeed = 1.2f,
+            shirtColor = Color(0xFF7C4DFF), pantsColor = Color(0xFF1A237E), hairColor = Color(0xFF1B1B1B),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 2.1f, hasCap = true, highDetail = high, baseY = 0.85f
+        )
+        // Dancing Guests & Guards
+        drawArticulatedPerson3D(
+            x = -66.5f, z = -219.5f, facingYawDeg = 45f, walkSpeed = 1.1f,
+            shirtColor = Color(0xFFE91E63), pantsColor = Color(0xFF37474F), hairColor = Color(0xFF4E342E),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 0.8f, highDetail = high
+        )
+        drawArticulatedPerson3D(
+            x = -56.2f, z = -218.0f, facingYawDeg = -40f, walkSpeed = 1.1f,
+            shirtColor = Color(0xFF00ACC1), pantsColor = Color(0xFF263238), hairColor = Color(0xFF212121),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 2.8f, highDetail = high
+        )
+        drawArticulatedPerson3D(
+            x = -64.5f, z = -205.5f, facingYawDeg = 180f, walkSpeed = if (activeRaid != null) 1.4f else 0f,
+            shirtColor = Color(0xFF11141B), pantsColor = Color(0xFF11141B), hairColor = Color(0xFF1C1C1C),
+            isThief = false, hasCarryBag = false, hasApron = false, time = t,
+            phaseOffset = 0.5f, hasGlasses = true, highDetail = high
+        )
+    }
+
+    private fun drawInterworldPortal3D(state: WorldUiState, camX: Float, camZ: Float) {
+        val t = state.simTimeSec
+        val px = 135.0f
+        val pz = 25.0f
+        textures.bind(TexSlot.WHITE)
+        // Spinning Twin Concentric Stargate Rings
+        pushRoot(px, 4.3f, pz, yawDeg = t * 48f)
+        drawLocalMesh(unitCube, -3.2f, 0f, 0f, 0.34f, 4.8f, 0.34f, Color(0xFF00F5D4), mat = MatId.EMISSIVE)
+        drawLocalMesh(unitCube, 3.2f, 0f, 0f, 0.34f, 4.8f, 0.34f, Color(0xFF00F5D4), mat = MatId.EMISSIVE)
+        drawLocalMesh(unitCube, 0f, 2.4f, 0f, 6.7f, 0.34f, 0.34f, Color(0xFFCE93D8), mat = MatId.EMISSIVE)
+        drawLocalMesh(unitCube, 0f, -2.4f, 0f, 6.7f, 0.34f, 0.34f, Color(0xFFCE93D8), mat = MatId.EMISSIVE)
+        pop()
+        // Pulsing Quantum Portal Core Sphere
+        val pulse = 1.65f + sin(t * 3.8f) * 0.18f
+        drawPrimitive(unitSphere, px, 4.3f, pz, pulse, pulse * 1.4f, 0.42f, Color(0xFF7C4DFF), rotY = -t * 35f, mat = MatId.EMISSIVE)
+        // Docked Hovering Galactic Cargo UFO on East Pad (144.5, 29.0)
+        val ufoHover = 1.1f + sin(t * 2.2f) * 0.22f
+        drawVehicle3D(VehicleType.UFO_SAUCER, 144.5f, ufoHover, 28.5f, yawDeg = -35f, time = t, highDetail = isWithinDistSq(144.5f, 28.5f, camX, camZ, 400f))
+    }
+
+    private fun drawMoonBaseDynamics3D(state: WorldUiState, camX: Float, camZ: Float) {
+        val t = state.simTimeSec
+        textures.bind(TexSlot.WHITE)
+        // Rotating Moon Crystals around the Lunar Mine & Crater Rim
+        for (i in 0 until 4) {
+            val cx = if (i % 2 == 0) 178f + i * 7f else 208f + i * 2.5f
+            val cz = 68f + i * 9f
+            val bob = 1.1f + sin(t * 3.0f + i) * 0.16f
+            drawPrimitive(unitCone, cx, bob + 0.35f, cz, 0.55f, 0.75f, 0.55f, Color(0xFF00E5FF), rotY = t * 55f, mat = MatId.EMISSIVE)
+            drawPrimitive(unitCone, cx, bob - 0.25f, cz, 0.55f, 0.65f, 0.55f, Color(0xFF80DEEA), rotX = 180f, rotY = -t * 55f, mat = MatId.EMISSIVE)
+        }
+        // Parked Lunar Rover on Pad (195, 68)
+        drawVehicle3D(VehicleType.LUNAR_ROVER, 195f, 0.36f, 68f, yawDeg = 180f, time = t, highDetail = isWithinDistSq(195f, 68f, camX, camZ, 420f))
+    }
+
+    private fun drawTreasureIslandDynamics3D(state: WorldUiState, camX: Float, camZ: Float) {
+        val t = state.simTimeSec
+        // Sparkling Treasure Chests on the Cove & Wrecked Galleon Deck
+        val xs = TREASURE_CHEST_X
+        val zs = TREASURE_CHEST_Z
+        for (i in xs.indices) {
+            val tx = xs[i]
+            val tz = zs[i]
+            val baseY = if (i == 2) 2.25f else 0.42f
+            textures.bind(TexSlot.WOOD)
+            drawPrimitive(unitCube, tx, baseY, tz, 1.15f, 0.62f, 0.72f, Color(0xFF5D4037), mat = MatId.WOOD)
+            textures.bind(TexSlot.WHITE)
+            drawPrimitive(unitCube, tx, baseY + 0.34f, tz, 1.20f, 0.14f, 0.76f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
+            drawPrimitive(unitSphereLow, tx, baseY + 1.05f + sin(t * 3.8f + i) * 0.12f, tz, 0.34f, 0.34f, 0.34f, Color(0xFFFFCA28), mat = MatId.EMISSIVE)
+        }
+        // Moored Pirate Galleon outside North Jetty
+        drawVehicle3D(VehicleType.PIRATE_GALLEON, 85f, -0.18f + sin(t * 1.6f) * 0.06f, 162f, yawDeg = 90f, time = t, highDetail = isWithinDistSq(85f, 162f, camX, camZ, 500f))
+    }
+
+    private fun drawAquaZooDynamics3D(state: WorldUiState, camX: Float, camZ: Float, detailSqScale: Float) {
+        val t = state.simTimeSec
+        textures.bind(TexSlot.WHITE)
+        // Ticket Booth Glowing Beacon at Entrance (-125, 16)
+        drawPrimitive(unitCylinderLow, -125f, 0.25f, 16.0f, 1.8f, 0.08f, 1.8f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
+        drawPrimitive(unitSphereLow, -125f, 2.2f + sin(t * 3.2f) * 0.12f, 16.0f, 0.42f, 0.42f, 0.42f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
+        // Orbiting 3D Sharks & Rays inside Central Marine Pool (-125, 31)
+        val count = if (isWithinDistSq(-125f, 31f, camX, camZ, 900f * detailSqScale)) 4 else 2
+        for (i in 0 until count) {
+            val ang = t * (0.55f + i * 0.12f) + i * 1.57f
+            val rx = 8.2f - i * 1.3f
+            val rz = 4.5f - i * 0.5f
+            val sx = -125f + cos(ang) * rx
+            val sz = 31f + sin(ang) * rz
+            val yaw = Math.toDegrees(atan2((-sin(ang) * rx).toDouble(), (cos(ang) * rz).toDouble())).toFloat()
+            val finCol = if (i % 2 == 0) Color(0xFF455A64) else Color(0xFF00ACC1)
+            pushRoot(sx, 0.72f, sz, yawDeg = yaw)
+            drawLocalMesh(unitFishBody, 0f, 0f, 0f, 0.45f, 0.42f, 1.85f, finCol)
+            drawLocalMesh(unitWedge, 0f, 0.36f, -0.1f, 0.08f, 0.45f, 0.38f, Color(0xFF263238))
+            drawLocalMesh(unitTailFin, 0f, 0f, -1.05f, 0.12f, 0.48f, 0.48f, finCol, ry = sin(t * 7f + i) * 18f)
+            pop()
+        }
+    }
+
+    private fun drawLuxuryVillaDynamics3D(state: WorldUiState, camX: Float, camZ: Float) {
+        val t = state.simTimeSec
+        val upgrades = state.ownedVillaUpgrades
+        textures.bind(TexSlot.WHITE)
+        // Swimming Pool sparkling turquoise water when villa_pool owned (or default base pool slab)
+        val poolCol = if ("villa_pool" in upgrades) Color(0xFF00E5FF) else Color(0xFF26A69A)
+        drawPrimitive(unitCube, -60f, 0.44f, 31f, 9.6f, 0.16f, 13.4f, poolCol, mat = if ("villa_pool" in upgrades) MatId.WATER else MatId.STANDARD)
+        if ("villa_shark_wall" in upgrades) {
+            drawPrimitive(unitCube, -67.8f, 2.2f, 30f, 0.25f, 3.2f, 9.0f, Color(0xFF00BCD4), mat = MatId.EMISSIVE)
+        }
+        if ("villa_helipad" in upgrades) {
+            drawPrimitive(unitCylinderLow, -78f, 7.36f, 29.5f, 7.2f, 0.12f, 7.2f, Color(0xFF263238))
+            drawPrimitive(unitCylinderLow, -78f, 7.43f, 29.5f, 5.4f, 0.04f, 5.4f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
+        }
+        if ("villa_solar_spire" in upgrades) {
+            drawPrimitive(unitCylinderLow, -86f, 9.0f, 35f, 0.42f, 3.8f, 0.42f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
+        }
+        // Ownership or Buy Portal Beacon at Villa Gate (-72, 16)
+        val gateCol = if (state.villaOwned) Color(0xFF26D07C) else Color(0xFFFFCA28)
+        drawPrimitive(unitCylinderLow, -72f, 0.24f, 16.2f, 1.8f, 0.08f, 1.8f, gateCol, mat = MatId.EMISSIVE)
+        drawPrimitive(unitCube, -72f, 1.65f + sin(t * 3f) * 0.12f, 16.2f, 0.42f, 0.42f, 0.42f, gateCol, rotY = t * 55f, mat = MatId.EMISSIVE)
+        // Optional docked Jet Ski by Villa East Deck
+        if (state.villaOwned && isWithinDistSq(-52f, 32f, camX, camZ, 900f)) {
+            drawVehicle3D(VehicleType.JET_SKI, -49.5f, -0.14f + sin(t * 2f) * 0.04f, 30f, yawDeg = 0f, time = t, highDetail = false)
+        }
+    }
+
+    private fun drawEmpireBillboards3D(
+        state: WorldUiState,
+        camX: Float,
+        camZ: Float,
+        lookX: Float,
+        lookZ: Float,
+        drawScale: Float
+    ) {
+        val flag = EmpireAndAdventureCatalog.flagById(state.empireFlagId)
+        val t = state.simTimeSec
+        val placements = EmpireAndAdventureCatalog.billboardPlacements
+        for (i in placements.indices) {
+            val bp = placements[i]
+            if (bp.id !in state.ownedBillboards) continue
+            if (!isVisible(bp.worldX, bp.worldZ, 3.0f, camX, camZ, lookX, lookZ, 78f * drawScale)) continue
+            textures.bind(TexSlot.WHITE)
+            pushRoot(bp.worldX, 0f, bp.worldZ, yawDeg = bp.yawDeg)
+            drawLocalMesh(unitCylinderLow, 0f, 2.4f, 0f, 0.34f, 4.8f, 0.34f, Color(0xFF263238))
+            drawLocalMesh(unitCube, 0f, 5.2f, 0f, 4.6f, 2.2f, 0.24f, Color(0xFF101820))
+            drawLocalMesh(unitCube, 0f, 5.2f, 0.14f, 4.2f, 1.8f, 0.04f, flag.primaryColor, mat = MatId.EMISSIVE)
+            drawLocalMesh(unitCube, 0f, 4.55f, 0.16f, 3.8f, 0.28f, 0.05f, flag.secondaryColor, mat = MatId.EMISSIVE)
+            drawLocalMesh(unitSphereLow, 0f, 6.6f + sin(t * 2.8f + i) * 0.08f, 0f, 0.36f, 0.36f, 0.36f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
+            pop()
+        }
+    }
+
+    private fun drawActiveCompanion3D(
+        comp: MythicCompanionDef,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        lookX: Float,
+        lookZ: Float,
+        rightX: Float,
+        rightZ: Float,
+        yawDeg: Float,
+        time: Float,
+        isThirdPerson: Boolean,
+        playerX: Float,
+        playerY: Float,
+        playerZ: Float
+    ) {
+        val bob = sin(time * 4.4f) * 0.08f
+        val flap = sin(time * 9.5f) * 26f
+        val cx: Float
+        val cy: Float
+        val cz: Float
+        if (isThirdPerson) {
+            cx = playerX - rightX * 1.45f
+            cy = playerY + 0.95f + bob
+            cz = playerZ - rightZ * 1.45f
+        } else {
+            cx = camX + lookX * 1.25f - rightX * 0.56f
+            cy = camY - 0.14f + bob
+            cz = camZ + lookZ * 1.25f - rightZ * 0.56f
+        }
+        textures.bind(TexSlot.WHITE)
+        pushRoot(cx, cy, cz, yawDeg = 180f - yawDeg)
+        drawLocalMesh(unitBirdBody, 0f, 0f, 0f, 0.22f, 0.18f, 0.34f, comp.primaryColor, mat = MatId.EMISSIVE)
+        drawLocalMesh(unitSphereLow, 0f, 0.10f, 0.16f, 0.15f, 0.15f, 0.15f, comp.accentColor, mat = MatId.EMISSIVE)
+        drawLocalMesh(unitBirdWing, 0.18f, 0.04f, 0f, 0.34f, 0.04f, 0.16f, comp.accentColor, rz = flap, mat = MatId.EMISSIVE)
+        drawLocalMesh(unitBirdWing, -0.18f, 0.04f, 0f, 0.34f, 0.04f, 0.16f, comp.accentColor, rz = -flap, ry = 180f, mat = MatId.EMISSIVE)
         pop()
     }
 
@@ -2206,13 +2624,17 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         rollDeg: Float = 0f,
         wheelSpinDeg: Float = 0f,
         steerNormDeg: Float = 0f,
-        speedRatio: Float = 0f
+        speedRatio: Float = 0f,
+        neonColor: Color? = null
     ) {
         if (type == VehicleType.NONE) return
         textures.bind(TexSlot.WHITE)
         val body = type.bodyColor
         val accent = type.accentColor
         pushRoot(x, y, z, yawDeg = yawDeg, pitchDeg = pitchDeg, rollDeg = rollDeg)
+        if (neonColor != null && !type.isAircraft && !type.isWatercraft) {
+            drawLocalMesh(unitCube, 0f, 0.10f, 0f, 1.45f, 0.03f, 2.85f, neonColor, alpha = 0.85f, mat = MatId.EMISSIVE)
+        }
         when (type.styleTag) {
             "BIKE" -> {
                 drawSpinningWheel3D(0f, 0.28f, 0.64f, 0.54f, 0.08f, 0.34f, accent, wheelSpinDeg, steerNormDeg, highDetail)
@@ -2472,6 +2894,66 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 drawLocalMesh(unitCube, -0.62f, 1.28f, 0.6f, 1.05f, 0.82f, 1.95f, accent)
                 drawLocalMesh(unitCube, 0.62f, 1.28f, 0.6f, 1.05f, 0.82f, 1.95f, Color(0xFFD84315))
                 drawLocalMesh(unitCube, 0f, 1.28f, 2.7f, 2.1f, 0.82f, 1.75f, Color(0xFF2E7D32))
+            }
+            "LIMO" -> {
+                // Presidential Armored Stretch Limousine with Flags
+                drawLocalMesh(unitCube, 0f, 0.44f, 0f, 1.92f, 0.56f, 5.4f, body)
+                drawLocalMesh(unitCube, 0f, 0.94f, -0.25f, 1.74f, 0.52f, 3.35f, body)
+                drawLocalMesh(unitCube, 0f, 0.96f, 1.50f, 1.62f, 0.44f, 0.22f, Color(0xFF1F3B5C), rx = -22f)
+                drawLocalMesh(unitCube, 0f, 0.94f, -0.25f, 1.78f, 0.30f, 2.40f, Color(0xFF121822))
+                drawLocalMesh(unitCube, 0f, 0.68f, 0f, 1.96f, 0.08f, 5.2f, accent)
+                // Twin Hood Presidential Flags
+                drawLocalMesh(unitCylinderLow, -0.78f, 0.96f, 2.3f, 0.04f, 0.56f, 0.04f, accent)
+                drawLocalMesh(unitCube, -0.78f, 1.14f, 2.16f, 0.04f, 0.20f, 0.32f, Color(0xFF1565C0), mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCylinderLow, 0.78f, 0.96f, 2.3f, 0.04f, 0.56f, 0.04f, accent)
+                drawLocalMesh(unitCube, 0.78f, 1.14f, 2.16f, 0.04f, 0.20f, 0.32f, Color(0xFFD32F2F), mat = MatId.EMISSIVE)
+                for (i in 0 until 4) {
+                    val wx = if (i % 2 == 0) -0.92f else 0.92f
+                    val wz = if (i < 2) 1.72f else -1.72f
+                    drawSpinningWheel3D(wx, 0.28f, wz, 0.58f, 0.22f, 0.30f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                }
+                if (highDetail) {
+                    drawLocalMesh(unitCube, -0.66f, 0.46f, 2.72f, 0.34f, 0.16f, 0.05f, Color(0xFFFFFFFF), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.66f, 0.46f, 2.72f, 0.34f, 0.16f, 0.05f, Color(0xFFFFFFFF), mat = MatId.EMISSIVE)
+                }
+            }
+            "UFO" -> {
+                // Galactic Saucer UFO with Glowing Plasma Ring
+                val spin = time * 140f
+                drawLocalMesh(unitSphere, 0f, 0.85f, 0f, 4.4f, 0.68f, 4.4f, body)
+                drawLocalMesh(unitSphere, 0f, 1.24f, 0f, 2.0f, 1.05f, 2.0f, accent, mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCylinderLow, 0f, 0.56f, 0f, 3.8f, 0.14f, 3.8f, accent, ry = spin, mat = MatId.EMISSIVE)
+                for (u in 0 until 4) {
+                    val ang = (u * 90f + spin) * (Math.PI / 180.0)
+                    val ux = (cos(ang) * 1.75).toFloat()
+                    val uz = (sin(ang) * 1.75).toFloat()
+                    drawLocalMesh(unitSphereLow, ux, 0.85f, uz, 0.34f, 0.24f, 0.34f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
+                }
+            }
+            "ROVER" -> {
+                // 6-Wheel Lunar Space Exploration Rover
+                drawLocalMesh(unitCube, 0f, 0.58f, 0f, 1.72f, 0.42f, 2.85f, body)
+                drawLocalMesh(unitCube, 0f, 1.02f, 0.45f, 1.28f, 0.46f, 1.15f, accent, mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCube, 0f, 0.92f, -0.85f, 1.65f, 0.08f, 1.05f, Color(0xFF0D47A1))
+                for (i in 0 until 4) {
+                    val wx = VAN_WHEEL_X[i] * 1.08f
+                    val wz = VAN_WHEEL_Z[i] * 0.95f
+                    drawSpinningWheel3D(wx, 0.34f, wz, 0.68f, 0.28f, 0.38f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                }
+            }
+            "JETSKI" -> {
+                // Sleek Aqua Water-Jet Craft
+                drawLocalMesh(unitCube, 0f, 0.26f, 0f, 1.15f, 0.42f, 2.55f, body)
+                drawLocalMesh(unitWedge, 0f, 0.28f, 1.48f, 0.96f, 0.38f, 0.72f, accent, rx = 90f)
+                drawLocalMesh(unitCube, 0f, 0.62f, -0.15f, 0.52f, 0.28f, 1.25f, Color(0xFF1E2228))
+                drawLocalMesh(unitCube, 0f, 0.78f, 0.58f, 0.72f, 0.08f, 0.14f, accent)
+            }
+            "SUBMARINE" -> {
+                // Deep-Sea Yellow/Teal Research Bathyscaphe
+                drawLocalMesh(unitSphere, 0f, 0.62f, 0f, 1.85f, 1.45f, 4.65f, body)
+                drawLocalMesh(unitCylinderLow, 0f, 1.38f, 0.15f, 0.78f, 0.72f, 0.78f, accent)
+                drawLocalMesh(unitSphereLow, 0f, 0.65f, 1.95f, 0.95f, 0.85f, 0.95f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCube, 0f, 0.62f, -2.42f, 1.15f, 0.12f, 0.14f, accent, rz = time * 420f)
             }
             else -> Unit
         }
@@ -3435,8 +3917,8 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         drawPrimitive(skyDome, camX, -2.5f, camZ, 1f, 1f, 1f, domeTint, mat = MatId.EMISSIVE)
 
         if (isNight) {
-            for (st in 0 until 12) {
-                val ang = st * 0.52f + 0.25f
+            for (st in 0 until 6) {
+                val ang = st * 1.04f + 0.25f
                 val dx = cos(ang) * 54f
                 val dz = sin(ang) * 54f
                 if (dx * lookX + dz * lookZ < -4f) continue
@@ -4431,6 +4913,8 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         private const val DEG_TO_RAD = (Math.PI / 180.0).toFloat()
         private val TWO_WHEEL_STYLES = setOf("BIKE", "SCOOTER", "MOTO", "ATV")
         private val SIGN_PAIR = floatArrayOf(-1f, 1f)
+        private val TREASURE_CHEST_X = floatArrayOf(78f, 89f, 99f, 75f)
+        private val TREASURE_CHEST_Z = floatArrayOf(188f, 200f, 195f, 203f)
         private val CRUISER_WHEEL_X = floatArrayOf(-0.92f, 0.92f, -0.92f, 0.92f)
         private val CRUISER_WHEEL_Z = floatArrayOf(1.25f, 1.25f, -1.25f, -1.25f)
         private val VAN_WHEEL_X = floatArrayOf(-0.88f, 0.88f, -0.88f, 0.88f)

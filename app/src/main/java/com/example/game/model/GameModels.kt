@@ -19,6 +19,13 @@ enum class WorldZone(val title: String, val worldX: Float, val worldZ: Float) {
     NORTH_VILLAS("Kuzey Villa Mahallesi", 10.0f, -106.0f),
     LOGISTICS_HUB("Kargo & Lojistik Merkezi", 82.0f, -58.0f),
     EAST_PLAZA("Doğu Gökdelen Meydanı", 136.0f, -35.0f),
+    CAPITOL_PALACE("Başkent Sarayı & Beyaz Saray", 82.0f, -137.0f),
+    WEDDING_GARDEN("Altın Kır Düğünü Alanı", -61.5f, -198.0f),
+    COSMIC_PORT("Galaktik Yıldız Limanı", 135.0f, 16.0f),
+    MOON_BASE("Ay & Mars Biyo-Üssü", 195.0f, 85.0f),
+    TREASURE_ISLAND("Korsan & Hazine Adası", 85.0f, 195.0f),
+    AQUA_ZOO("Akva Zoo & Köpekbalığı Tüneli", -125.0f, 28.0f),
+    LUXURY_VILLA("VIP Sahil Malikanesi", -72.0f, 28.0f),
     PIER("Sahil İskelesi", 6.5f, 25.5f),
     OPEN_SEA("Açık Deniz", 6.5f, 160.0f)
 }
@@ -111,6 +118,7 @@ enum class VehicleType(
     MID_ENGINE_EXOTIC("Egzotik Orta Motorlu Süper", 4200, 23.2f, 2.22f, 7, VehicleCategory.CAR_SPORT, false, 0f, Color(0xFFFF6D00), Color(0xFF121212), "SUPERCAR", "Aerodinamik karbon şasili süper otomobil"),
     HYPERCAR_APEX("Apex Karbon Hiper Araba", 5400, 25.0f, 2.40f, 8, VehicleCategory.CAR_SPORT, false, 0f, Color(0xFF283593), Color(0xFF00E5FF), "SUPERCAR", "Rekor kıran ultra hafif hiper otomobil"),
     PHANTOM_STEALTH_GT("Hayalet Zırhlı Süper GT", 6800, 26.8f, 2.60f, 9, VehicleCategory.CAR_SPORT, false, 0f, Color(0xFF101216), Color(0xFFFF1744), "SUPERCAR", "Polis radarını atlatan zırhlı kara harikası"),
+    PRESIDENTIAL_LIMO("Başkanlık Zırhlı Limuzini", 9400, 24.5f, 2.85f, 8, VehicleCategory.CAR_SPORT, false, 0f, Color(0xFF14181F), Color(0xFFFFD54F), "LIMO", "Bayraklı devlet limuzini (+%185 kargo ve saray prestiji)"),
 
     // 16 CARGO_TRUCK: Vans, Pickups, Heavy Semis & Special Land Vehicles
     MINI_KEI_TRUCK("Mini Japon Kargo Kamyoneti", 980, 12.4f, 1.38f, 2, VehicleCategory.CARGO_TRUCK, false, 0f, Color(0xFFFDFBF7), Color(0xFF43A047), "PICKUP", "Kompakt kasalı sevimli Japon kamyonet"),
@@ -146,12 +154,19 @@ enum class VehicleType(
     STEALTH_HELI_BLACKHAWK("Taktik Gece Helikopteri", 13200, 33.0f, 3.85f, 10, VehicleCategory.AIRCRAFT, true, 10.5f, Color(0xFF181A20), Color(0xFF76FF03), "HELI", "Soygun ve gizli operasyonlar için sessiz gece helikopteri"),
     CARGO_JUMBO_FREIGHTER("Kıtalararası Dev Kargo Uçağı", 15800, 35.5f, 4.20f, 11, VehicleCategory.AIRCRAFT, true, 13.5f, Color(0xFF1565C0), Color(0xFFFFAB00), "JET", "Dört motorlu kıtalararası ticaret devi (+%320 kazanç!)"),
     SUPERSONIC_CONCORDE("Süpersonik Ticaret Jeti", 19500, 40.0f, 4.60f, 12, VehicleCategory.AIRCRAFT, true, 15.0f, Color(0xFFFFFFFF), Color(0xFFC62828), "JET", "Ses hızını aşan delta kanatlı efsanevi jet"),
+    GOLD_CHOPPER("Başkanlık Altın Helikopteri", 21500, 38.0f, 4.40f, 10, VehicleCategory.AIRCRAFT, true, 11.5f, Color(0xFFD4AF37), Color(0xFF111827), "HELI", "Altın kaplamalı VIP devlet helikopteri"),
     SOLAR_ZEPPELIN_ORBIT("Stratosfer Uzay Mekik-Jeti", 25000, 45.0f, 5.20f, 14, VehicleCategory.AIRCRAFT, true, 17.5f, Color(0xFF0D47A1), Color(0xFF00E5FF), "ROCKET", "Plazma iticili en hızlı kıtalararası hava gemisi"),
+    STEALTH_JET_F35("Hayalet F-35 Süper Jet", 29500, 48.0f, 5.40f, 12, VehicleCategory.AIRCRAFT, true, 16.0f, Color(0xFF263238), Color(0xFF00E5FF), "JET", "Radara yakalanmayan süpersonik operasyon jeti"),
+    UFO_SAUCER("Galaktik UFO Yıldız Gemisi", 38000, 56.0f, 6.20f, 14, VehicleCategory.AIRCRAFT, true, 19.0f, Color(0xFF7C4DFF), Color(0xFF00F5D4), "UFO", "Dünyalar arası ticaret ve galaktik seyir için yıldız gemisi"),
+    LUNAR_ROVER("Ay Keşif Roverı", 4600, 21.0f, 2.50f, 5, VehicleCategory.CAR_SPORT, false, 0f, Color(0xFFE2E8F0), Color(0xFFFFB300), "ROVER", "6 tekerlekli düşük yerçekimi keşif aracı"),
 
-    // WATERCRAFT: Pier Boats, Speedboats, Sailboats, Yachts & Cargo Ships
+    // WATERCRAFT: Pier Boats, Speedboats, Sailboats, Yachts, Submarines & Cargo Ships
     FISHING_BOAT("İskele Balıkçı Teknesi", 460, 12.2f, 1.28f, 1, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFFF2ECE1), Color(0xFF126872), "BOAT", "İskeleden açılıp kıyı sularında gezmek ve kargo taşımak için sağlam ahşap tekne", isWatercraft = true),
+    JET_SKI("Turbo Su Jet-Ski", 780, 21.5f, 1.40f, 2, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFFFF6D00), Color(0xFF212121), "JETSKI", "Dalgaların üstünde sıçrayan ultra çevik su motoru", isWatercraft = true),
     SPEEDBOAT("Hızlı Deniz Motorbotu", 980, 19.2f, 1.54f, 2, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFFFAFAFA), Color(0xFFE53935), "BOAT", "Dalgaları hızla aşan sportif kıyı ötesi motorbot", isWatercraft = true),
     SAIL_YACHT("Yelkenli Gezi Teknesi", 1650, 16.5f, 1.75f, 3, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFFFDFBF7), Color(0xFF1E88E5), "SAILBOAT", "Açık deniz rotaları için çift yelkenli klasik deniz teknesi", isWatercraft = true),
+    PIRATE_GALLEON("Korsan Kalyonu", 2950, 18.8f, 2.35f, 4, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFF6D4C41), Color(0xFFFFCA28), "SAILBOAT", "Hazine Adası rotalarında hazine bonusu veren dev yelkenli", isWatercraft = true),
+    MINI_SUBMARINE("Sarı Mini Denizaltı", 3400, 20.5f, 2.45f, 5, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFFFFCA28), Color(0xFF00E5FF), "SUBMARINE", "Mercan resifleri ve batık gemileri keşfeden cam kubbeli denizaltı", isWatercraft = true),
     LUXURY_YACHT("VIP Lüks Deniz Yatı", 3600, 23.5f, 2.20f, 5, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFFECEFF1), Color(0xFFD4AF37), "YACHT", "Çift güverteli, güneşlenme teraslı uzun menzilli VIP yat", isWatercraft = true),
     SEA_CARGO_SHIP("Okyanus Kargo Gemisi", 5800, 26.5f, 2.85f, 7, VehicleCategory.WATERCRAFT, false, 0f, Color(0xFF263238), Color(0xFFE65100), "CARGO_SHIP", "İzmir, Antalya, Tokyo, Miami ve Dubai deniz hatlarında dev kargo taşıyıcı", isWatercraft = true)
 }
@@ -364,7 +379,10 @@ enum class HabitatType(
     TANK_SHOWCASE("Dev Okyanus Vitrini (350L)", true, 32, 350, 2400, 12),
     POND_KOI("Doğal Koi & Nilüfer Göleti", true, 28, 600, 1800, 1),
     POND_JAPANESE_GARDEN("Zen Japon Bahçesi Havuzu", true, 32, 750, 2350, 6),
-    POND_WATERFALL("Şelaleli Ekosistem Havuzu", true, 36, 900, 2900, 1)
+    POND_WATERFALL("Şelaleli Ekosistem Havuzu", true, 36, 900, 2900, 1),
+    TERRARIUM_GLASS("Tropik Cam Teraryum", false, 4, 0, 580, 2),
+    TERRARIUM_BIO("Biyo-Nemli Paludaryum Teraryumu", false, 6, 0, 920, 4),
+    ZOO_SHARK_TANK("Aqua Zoo Dev Resif Havuzu", true, 40, 1200, 3800, 6)
 }
 
 enum class DominanceType {

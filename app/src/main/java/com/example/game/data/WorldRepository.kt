@@ -2,7 +2,9 @@ package com.example.game.data
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.game.model.BirdPersonality
 import com.example.game.model.CreatureKind
 import com.example.game.model.HabitatType
@@ -13,11 +15,57 @@ import kotlinx.coroutines.withContext
 
 class WorldRepository(context: Context) {
 
+    private val migration8To9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE player_state ADD COLUMN governedCountriesJson TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN interworldShipmentsJson TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN activeDecreesCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN worldTradeDealsDone INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN weddingsRaided INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN treasuryGold INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN cosmicStocksCsv TEXT NOT NULL DEFAULT 'LUNR:220:220:0,MARS:380:380:0,ATLN:540:540:0,QNTX:860:860:0'")
+        }
+    }
+
+    private val migration9To10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE player_state ADD COLUMN feedStockCsv TEXT NOT NULL DEFAULT 'bird_seed_classic:20,fish_flake_classic:20,bird_golden_millet:3'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN activeBirdFeedId TEXT NOT NULL DEFAULT 'bird_seed_classic'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN activeFishFeedId TEXT NOT NULL DEFAULT 'fish_flake_classic'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN usedFeedIdsCsv TEXT NOT NULL DEFAULT 'bird_seed_classic,fish_flake_classic'")
+        }
+    }
+
+    private val migration10To11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE player_state ADD COLUMN empireName TEXT NOT NULL DEFAULT 'Altın Kanat İmparatorluğu'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN empireFlagId TEXT NOT NULL DEFAULT 'flag_crescent_gold'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN empireCurrencyName TEXT NOT NULL DEFAULT 'Altın'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN billboardsCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN villaOwned INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN villaUpgradesCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN tuningUpgradesCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN activeNeonColorId TEXT NOT NULL DEFAULT 'none'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN plateText TEXT NOT NULL DEFAULT 'TR-01'")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN gadgetsCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN jetpackEnabled INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN activeCompanionId TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN ownedReptilesCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN ownedCompanionsCsv TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN storyMissionIndex INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN storyProgress INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN zooTicketsLevel INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN zooTicketBankGold INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN moonCrystals INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE player_state ADD COLUMN treasureChestsOpened INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     private val db: AppGameDatabase = Room.databaseBuilder(
         context.applicationContext,
         AppGameDatabase::class.java,
         "kus_akva_world.db"
-    ).fallbackToDestructiveMigration().build()
+    ).addMigrations(migration8To9, migration9To10, migration10To11).fallbackToDestructiveMigration().build()
 
     val habitatDao = db.habitatDao()
     val creatureDao = db.creatureDao()

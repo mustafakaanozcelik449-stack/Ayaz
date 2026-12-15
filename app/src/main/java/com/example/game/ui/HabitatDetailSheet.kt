@@ -55,6 +55,7 @@ import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
 import com.example.game.model.CreatureKind
 import com.example.game.model.DiseaseType
+import com.example.game.model.FeedCatalog
 import com.example.game.model.FishTemperament
 import com.example.game.model.Sex
 import com.example.game.model.SpeciesCatalog
@@ -121,9 +122,9 @@ fun HabitatDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (!hab.type.isAquatic) {
-                        BirdHabitatControls(hab = hab, vm = vm)
+                        BirdHabitatControls(state = state, hab = hab, vm = vm)
                     } else {
-                        AquaticHabitatControls(hab = hab, inhabitants = inhabitants, vm = vm)
+                        AquaticHabitatControls(state = state, hab = hab, inhabitants = inhabitants, vm = vm)
                     }
 
                     // Order & Expansion Quick Actions inside Habitat
@@ -317,7 +318,13 @@ fun HabitatDetailSheet(
 }
 
 @Composable
-private fun BirdHabitatControls(hab: HabitatEntity, vm: WorldViewModel) {
+private fun BirdHabitatControls(state: WorldUiState, hab: HabitatEntity, vm: WorldViewModel) {
+    val activeBirdFeed = remember(state.activeBirdFeedId) { FeedCatalog.resolveForBird(state.activeBirdFeedId) }
+    val ownedBirdFeeds = remember(state.feedStocks, state.player.creativeMode) {
+        FeedCatalog.feedsFor(CreatureKind.BIRD).filter {
+            it.isFreeBasic || state.player.creativeMode || (state.feedStocks[it.id] ?: 0) > 0
+        }.take(12)
+    }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -328,17 +335,42 @@ private fun BirdHabitatControls(hab: HabitatEntity, vm: WorldViewModel) {
             MetricBar("Yemlik Doluluğu", hab.foodLevel, HoneyAmber)
             MetricBar("Suluk Tazeliği", hab.waterFreshness, LagoonTeal)
 
+            Text(
+                "Aktif Yem: ${activeBirdFeed.name} (+${activeBirdFeed.hungerGain.roundToInt()} Açlık • +${activeBirdFeed.bondGain.roundToInt()} Bağ)",
+                style = MaterialTheme.typography.labelMedium,
+                color = activeBirdFeed.badgeColor,
+                fontWeight = FontWeight.SemiBold
+            )
+
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(onClick = { vm.feedBirdsInHabitat(hab.id, false) }) { Text("Yem Doldur") }
+                Button(onClick = { vm.feedBirdsInHabitat(hab.id, false) }) { Text("Aktif Yem Ver") }
                 Button(
                     onClick = { vm.feedBirdsInHabitat(hab.id, true) },
                     colors = ButtonDefaults.buttonColors(containerColor = SunlitTerracotta)
                 ) { Text("Dal Darı Ver") }
+                OutlinedButton(onClick = { vm.openFeedMarketPanel() }) { Text("200 Yem Seç") }
                 OutlinedButton(onClick = { vm.refreshBirdWater(hab.id) }) { Text("Su Tazele") }
                 OutlinedButton(onClick = { vm.cleanCage(hab.id) }) { Text("Temizle") }
+            }
+            if (ownedBirdFeeds.size > 1) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ownedBirdFeeds.forEach { feed ->
+                        FilterChip(
+                            selected = feed.id == activeBirdFeed.id,
+                            onClick = { vm.selectActiveFeed(feed.id) },
+                            label = {
+                                val qty = if (feed.isFreeBasic || state.player.creativeMode) "∞" else "${state.feedStocks[feed.id] ?: 0}x"
+                                Text("${feed.name} ($qty)")
+                            }
+                        )
+                    }
+                }
             }
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -371,10 +403,17 @@ private fun BirdHabitatControls(hab: HabitatEntity, vm: WorldViewModel) {
 
 @Composable
 private fun AquaticHabitatControls(
+    state: WorldUiState,
     hab: HabitatEntity,
     inhabitants: List<CreatureEntity>,
     vm: WorldViewModel
 ) {
+    val activeFishFeed = remember(state.activeFishFeedId) { FeedCatalog.resolveForFish(state.activeFishFeedId) }
+    val ownedFishFeeds = remember(state.feedStocks, state.player.creativeMode) {
+        FeedCatalog.feedsFor(CreatureKind.FISH).filter {
+            it.isFreeBasic || state.player.creativeMode || (state.feedStocks[it.id] ?: 0) > 0
+        }.take(12)
+    }
     // Compatibility alerts!
     val maleBettas = inhabitants.count { it.speciesId == "betta" && it.sex == Sex.MALE }
     val loneTetras = inhabitants.any {
@@ -421,6 +460,13 @@ private fun AquaticHabitatControls(
                 valueRange = 15f..31f
             )
 
+            Text(
+                "Aktif Yem: ${activeFishFeed.name} (+${activeFishFeed.hungerGain.roundToInt()} Açlık • +${activeFishFeed.healthGain.roundToInt()} Sağlık)",
+                style = MaterialTheme.typography.labelMedium,
+                color = activeFishFeed.badgeColor,
+                fontWeight = FontWeight.SemiBold
+            )
+
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -428,12 +474,31 @@ private fun AquaticHabitatControls(
                 Button(onClick = { vm.feedFishInTank(hab.id) }) {
                     Text("Yemle (${hab.fedTodayCount}/2)")
                 }
+                OutlinedButton(onClick = { vm.openFeedMarketPanel() }) { Text("200 Yem Seç") }
                 Button(
                     onClick = { vm.siphonWaterChange(hab.id) },
                     colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal)
                 ) { Text("Dip Çekimi") }
                 OutlinedButton(onClick = { vm.scrapeAlgaeAndFilter(hab.id) }) { Text("Yosun & Filtre") }
                 OutlinedButton(onClick = { vm.openNetCatchForHabitat(hab.id) }) { Text("Kepçe Oyunu") }
+            }
+
+            if (ownedFishFeeds.size > 1) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ownedFishFeeds.forEach { feed ->
+                        FilterChip(
+                            selected = feed.id == activeFishFeed.id,
+                            onClick = { vm.selectActiveFeed(feed.id) },
+                            label = {
+                                val qty = if (feed.isFreeBasic || state.player.creativeMode) "∞" else "${state.feedStocks[feed.id] ?: 0}x"
+                                Text("${feed.name} ($qty)")
+                            }
+                        )
+                    }
+                }
             }
 
             Text("Ekipman & Kurulum", style = MaterialTheme.typography.labelLarge)

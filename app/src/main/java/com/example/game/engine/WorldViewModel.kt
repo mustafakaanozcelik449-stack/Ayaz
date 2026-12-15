@@ -32,6 +32,9 @@ import com.example.game.model.DailyQuest
 import com.example.game.model.DiseaseType
 import com.example.game.model.DynamicWeatherType
 import com.example.game.model.EscapedThiefCase
+import com.example.game.model.FeedCatalog
+import com.example.game.model.FeedCategory
+import com.example.game.model.FeedDef
 import com.example.game.model.GeneticsEngine
 import com.example.game.model.GraphicsPreset
 import com.example.game.model.HabitatType
@@ -57,6 +60,17 @@ import com.example.game.model.VehicleType
 import com.example.game.model.WeatherPhysicsCatalog
 import com.example.game.model.WorldActivitiesCatalog
 import com.example.game.model.WorldZone
+import com.example.game.model.ActiveInterworldShipment
+import com.example.game.model.ActiveWeddingRaidState
+import com.example.game.model.CosmicAndNationCatalog
+import com.example.game.model.EmpireAndAdventureCatalog
+import com.example.game.model.EmpireFlagDef
+import com.example.game.model.EmpireRank
+import com.example.game.model.GovernedCountryState
+import com.example.game.model.InterworldStockTicker
+import com.example.game.model.MythicCompanionDef
+import com.example.game.model.PresidentialDecree
+import com.example.game.model.TacticalGadgetType
 import com.example.game.net.DailyNatureCard
 import com.example.game.net.LiveWeatherInfo
 import com.example.game.net.OnlineSpeciesInfo
@@ -111,7 +125,16 @@ enum class ActivePanel {
     SETTINGS_PERFORMANCE,
     CORAL_DIVE,
     BIRD_SHOW,
-    ONLINE_COOP
+    ONLINE_COOP,
+    INTERWORLD_TRADE,
+    PALACE_GOVERNANCE,
+    WEDDING_RAID,
+    FEED_MARKET,
+    EMPIRE_STORY,
+    TERRARIUM_COMPANIONS,
+    GARAGE_TUNING,
+    VILLA_ZOO,
+    ADVENTURE_MINIGAMES
 }
 
 enum class CrosshairHitKind {
@@ -147,7 +170,15 @@ enum class CrosshairHitKind {
     FRIENDLY_NPC,
     UPSTAIRS_TV,
     UPSTAIRS_SOFA,
-    CORAL_DIVE_SPOT
+    CORAL_DIVE_SPOT,
+    INTERWORLD_PORTAL,
+    PRESIDENTIAL_PALACE,
+    WEDDING_VENUE,
+    WEDDING_GIFT_CHEST,
+    MOON_CRYSTAL,
+    TREASURE_CHEST,
+    AQUA_ZOO_BOOTH,
+    LUXURY_VILLA_GATE
 }
 
 data class CrosshairTarget(
@@ -234,7 +265,41 @@ data class WorldUiState(
     val upstairsTvChannel: Int = 0,
     val coopRoomCode: String? = null,
     val coopMyUserId: String = "",
-    val coopPlayers: List<CoopRenderPlayer> = emptyList()
+    val coopPlayers: List<CoopRenderPlayer> = emptyList(),
+    val governedCountries: List<GovernedCountryState> = emptyList(),
+    val interworldShipments: List<ActiveInterworldShipment> = emptyList(),
+    val activeDecrees: Set<PresidentialDecree> = emptySet(),
+    val cosmicStocks: List<InterworldStockTicker> = CosmicAndNationCatalog.parseCosmicStocks(""),
+    val activeWeddingRaid: ActiveWeddingRaidState? = null,
+    val feedStocks: Map<String, Int> = FeedCatalog.parseFeedStock(""),
+    val activeBirdFeedId: String = FeedCatalog.DEFAULT_BIRD_FEED_ID,
+    val activeFishFeedId: String = FeedCatalog.DEFAULT_FISH_FEED_ID,
+    val discoveredFeedIds: Set<String> = setOf(FeedCatalog.DEFAULT_BIRD_FEED_ID, FeedCatalog.DEFAULT_FISH_FEED_ID),
+    val empireName: String = "Altın Kanat İmparatorluğu",
+    val empireFlagId: String = "flag_crescent_gold",
+    val empireCurrencyName: String = "Altın",
+    val ownedBillboards: Set<String> = emptySet(),
+    val villaOwned: Boolean = false,
+    val ownedVillaUpgrades: Set<String> = emptySet(),
+    val ownedTuningParts: Set<String> = emptySet(),
+    val activeNeonColorId: String = "none",
+    val customPlateText: String = "TR-01",
+    val ownedGadgets: Set<String> = emptySet(),
+    val jetpackEnabled: Boolean = false,
+    val jetpackActive: Boolean = false,
+    val activeCompanionId: String = "",
+    val activeCompanion: MythicCompanionDef? = null,
+    val ownedReptiles: Set<String> = emptySet(),
+    val ownedCompanions: Set<String> = emptySet(),
+    val storyMissionIndex: Int = 0,
+    val storyProgress: Int = 0,
+    val zooTicketsLevel: Int = 1,
+    val zooTicketBankGold: Int = 0,
+    val moonCrystals: Int = 0,
+    val treasureChestsOpened: Int = 0,
+    val gadgetCooldowns: Map<String, Float> = emptyMap(),
+    val lastAquascapeScore: Int = 0,
+    val lastRhythmScore: Int = 0
 )
 
 @Stable
@@ -273,6 +338,34 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var lastEncodedTrophies: String = ""
     private var lastCombosRef: Set<String>? = null
     private var lastEncodedCombos: String = ""
+    private var lastGovernedRef: List<GovernedCountryState>? = null
+    private var lastEncodedGoverned: String = ""
+    private var lastInterworldRef: List<ActiveInterworldShipment>? = null
+    private var lastEncodedInterworld: String = ""
+    private var lastDecreesRef: Set<PresidentialDecree>? = null
+    private var lastEncodedDecrees: String = ""
+    private var lastCosmicStocksRef: List<InterworldStockTicker>? = null
+    private var lastEncodedCosmicStocks: String = "LUNR:220:220:0,MARS:380:380:0,ATLN:540:540:0,QNTX:860:860:0"
+    private var lastFeedStocksRef: Map<String, Int>? = null
+    private var lastEncodedFeedStocks: String = FeedCatalog.DEFAULT_STOCK_CSV
+    private var lastDiscoveredFeedsRef: Set<String>? = null
+    private var lastEncodedDiscoveredFeeds: String = "${FeedCatalog.DEFAULT_BIRD_FEED_ID},${FeedCatalog.DEFAULT_FISH_FEED_ID}"
+    private var lastBillboardsRef: Set<String>? = null
+    private var lastEncodedBillboards: String = ""
+    private var lastVillaUpgradesRef: Set<String>? = null
+    private var lastEncodedVillaUpgrades: String = ""
+    private var lastTuningRef: Set<String>? = null
+    private var lastEncodedTuning: String = ""
+    private var lastGadgetsRef: Set<String>? = null
+    private var lastEncodedGadgets: String = ""
+    private var lastReptilesRef: Set<String>? = null
+    private var lastEncodedReptiles: String = ""
+    private var lastCompanionsRef: Set<String>? = null
+    private var lastEncodedCompanions: String = ""
+    private var treasuryFractionAcc = 0f
+    private var zooTicketFractionAcc = 0f
+    private var villaIncomeFractionAcc = 0f
+    private var jetpackExhaustAcc = 0f
     private var bioAccumulator = 0f
     private var saveAccumulator = 0f
     private var hudAccumulator = 0f
@@ -285,15 +378,20 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
 
     private inline fun mutateState(
         syncHud: Boolean = true,
+        syncCollections: Boolean = true,
         transform: (WorldUiState) -> WorldUiState
     ): WorldUiState {
         val next = synchronized(stateLock) {
             val prev = liveRenderState
             val updated = transform(prev)
-            if (updated.unboxedCrates !== lastCratesRef) {
-                lastCratesRef = updated.unboxedCrates
-                lastEncodedCrates = encodeCrates(updated.unboxedCrates)
-            }
+            if (!syncCollections) {
+                liveRenderState = updated
+                updated
+            } else {
+                if (updated.unboxedCrates !== lastCratesRef) {
+                    lastCratesRef = updated.unboxedCrates
+                    lastEncodedCrates = encodeCrates(updated.unboxedCrates)
+                }
             if (updated.escapedThiefCases !== lastCasesRef) {
                 lastCasesRef = updated.escapedThiefCases
                 lastEncodedCases = encodeEscapedCases(updated.escapedThiefCases)
@@ -322,6 +420,54 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 lastCombosRef = updated.discoveredCombos
                 lastEncodedCombos = WorldExpansionEngine.joinCsvSet(updated.discoveredCombos)
             }
+            if (updated.governedCountries !== lastGovernedRef) {
+                lastGovernedRef = updated.governedCountries
+                lastEncodedGoverned = CosmicAndNationCatalog.encodeGovernedCountries(updated.governedCountries)
+            }
+            if (updated.interworldShipments !== lastInterworldRef) {
+                lastInterworldRef = updated.interworldShipments
+                lastEncodedInterworld = CosmicAndNationCatalog.encodeInterworldShipments(updated.interworldShipments)
+            }
+            if (updated.activeDecrees !== lastDecreesRef) {
+                lastDecreesRef = updated.activeDecrees
+                lastEncodedDecrees = updated.activeDecrees.joinToString(",") { it.name }
+            }
+            if (updated.cosmicStocks !== lastCosmicStocksRef) {
+                lastCosmicStocksRef = updated.cosmicStocks
+                lastEncodedCosmicStocks = CosmicAndNationCatalog.encodeCosmicStocks(updated.cosmicStocks)
+            }
+            if (updated.feedStocks !== lastFeedStocksRef) {
+                lastFeedStocksRef = updated.feedStocks
+                lastEncodedFeedStocks = FeedCatalog.encodeFeedStock(updated.feedStocks)
+            }
+            if (updated.discoveredFeedIds !== lastDiscoveredFeedsRef) {
+                lastDiscoveredFeedsRef = updated.discoveredFeedIds
+                lastEncodedDiscoveredFeeds = FeedCatalog.encodeDiscoveredIds(updated.discoveredFeedIds)
+            }
+            if (updated.ownedBillboards !== lastBillboardsRef) {
+                lastBillboardsRef = updated.ownedBillboards
+                lastEncodedBillboards = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedBillboards)
+            }
+            if (updated.ownedVillaUpgrades !== lastVillaUpgradesRef) {
+                lastVillaUpgradesRef = updated.ownedVillaUpgrades
+                lastEncodedVillaUpgrades = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedVillaUpgrades)
+            }
+            if (updated.ownedTuningParts !== lastTuningRef) {
+                lastTuningRef = updated.ownedTuningParts
+                lastEncodedTuning = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedTuningParts)
+            }
+            if (updated.ownedGadgets !== lastGadgetsRef) {
+                lastGadgetsRef = updated.ownedGadgets
+                lastEncodedGadgets = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedGadgets)
+            }
+            if (updated.ownedReptiles !== lastReptilesRef) {
+                lastReptilesRef = updated.ownedReptiles
+                lastEncodedReptiles = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedReptiles)
+            }
+            if (updated.ownedCompanions !== lastCompanionsRef) {
+                lastCompanionsRef = updated.ownedCompanions
+                lastEncodedCompanions = EmpireAndAdventureCatalog.encodeCsvSet(updated.ownedCompanions)
+            }
             val syncedPlayer = if (
                 updated.player.pendingCratesJson != lastEncodedCrates ||
                 updated.player.escapedCasesJson != lastEncodedCases ||
@@ -330,7 +476,35 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 updated.player.auctionLotsJson != lastEncodedAuctionLots ||
                 updated.player.collectedRelicsCsv != lastEncodedRelics ||
                 updated.player.trophiesCsv != lastEncodedTrophies ||
-                updated.player.discoveredCombosCsv != lastEncodedCombos
+                updated.player.discoveredCombosCsv != lastEncodedCombos ||
+                updated.player.governedCountriesJson != lastEncodedGoverned ||
+                updated.player.interworldShipmentsJson != lastEncodedInterworld ||
+                updated.player.activeDecreesCsv != lastEncodedDecrees ||
+                updated.player.cosmicStocksCsv != lastEncodedCosmicStocks ||
+                updated.player.feedStockCsv != lastEncodedFeedStocks ||
+                updated.player.activeBirdFeedId != updated.activeBirdFeedId ||
+                updated.player.activeFishFeedId != updated.activeFishFeedId ||
+                updated.player.usedFeedIdsCsv != lastEncodedDiscoveredFeeds ||
+                updated.player.empireName != updated.empireName ||
+                updated.player.empireFlagId != updated.empireFlagId ||
+                updated.player.empireCurrencyName != updated.empireCurrencyName ||
+                updated.player.billboardsCsv != lastEncodedBillboards ||
+                updated.player.villaOwned != updated.villaOwned ||
+                updated.player.villaUpgradesCsv != lastEncodedVillaUpgrades ||
+                updated.player.tuningUpgradesCsv != lastEncodedTuning ||
+                updated.player.activeNeonColorId != updated.activeNeonColorId ||
+                updated.player.plateText != updated.customPlateText ||
+                updated.player.gadgetsCsv != lastEncodedGadgets ||
+                updated.player.jetpackEnabled != updated.jetpackEnabled ||
+                updated.player.activeCompanionId != updated.activeCompanionId ||
+                updated.player.ownedReptilesCsv != lastEncodedReptiles ||
+                updated.player.ownedCompanionsCsv != lastEncodedCompanions ||
+                updated.player.storyMissionIndex != updated.storyMissionIndex ||
+                updated.player.storyProgress != updated.storyProgress ||
+                updated.player.zooTicketsLevel != updated.zooTicketsLevel ||
+                updated.player.zooTicketBankGold != updated.zooTicketBankGold ||
+                updated.player.moonCrystals != updated.moonCrystals ||
+                updated.player.treasureChestsOpened != updated.treasureChestsOpened
             ) {
                 updated.player.copy(
                     pendingCratesJson = lastEncodedCrates,
@@ -340,7 +514,35 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     auctionLotsJson = lastEncodedAuctionLots,
                     collectedRelicsCsv = lastEncodedRelics,
                     trophiesCsv = lastEncodedTrophies,
-                    discoveredCombosCsv = lastEncodedCombos
+                    discoveredCombosCsv = lastEncodedCombos,
+                    governedCountriesJson = lastEncodedGoverned,
+                    interworldShipmentsJson = lastEncodedInterworld,
+                    activeDecreesCsv = lastEncodedDecrees,
+                    cosmicStocksCsv = lastEncodedCosmicStocks,
+                    feedStockCsv = lastEncodedFeedStocks,
+                    activeBirdFeedId = updated.activeBirdFeedId,
+                    activeFishFeedId = updated.activeFishFeedId,
+                    usedFeedIdsCsv = lastEncodedDiscoveredFeeds,
+                    empireName = updated.empireName,
+                    empireFlagId = updated.empireFlagId,
+                    empireCurrencyName = updated.empireCurrencyName,
+                    billboardsCsv = lastEncodedBillboards,
+                    villaOwned = updated.villaOwned,
+                    villaUpgradesCsv = lastEncodedVillaUpgrades,
+                    tuningUpgradesCsv = lastEncodedTuning,
+                    activeNeonColorId = updated.activeNeonColorId,
+                    plateText = updated.customPlateText,
+                    gadgetsCsv = lastEncodedGadgets,
+                    jetpackEnabled = updated.jetpackEnabled,
+                    activeCompanionId = updated.activeCompanionId,
+                    ownedReptilesCsv = lastEncodedReptiles,
+                    ownedCompanionsCsv = lastEncodedCompanions,
+                    storyMissionIndex = updated.storyMissionIndex,
+                    storyProgress = updated.storyProgress,
+                    zooTicketsLevel = updated.zooTicketsLevel,
+                    zooTicketBankGold = updated.zooTicketBankGold,
+                    moonCrystals = updated.moonCrystals,
+                    treasureChestsOpened = updated.treasureChestsOpened
                 )
             } else {
                 updated.player
@@ -357,6 +559,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             }
             liveRenderState = finalized
             finalized
+            }
         }
         if (syncHud) {
             _uiState.value = next
@@ -467,6 +670,26 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             val restoredAuctions = MegaContentCatalog.decodeAuctionLots(p.auctionLotsJson).ifEmpty {
                 MegaContentCatalog.generateDailyAuctionLots(p.dayCount)
             }
+            val restoredGoverned = CosmicAndNationCatalog.decodeGovernedCountries(p.governedCountriesJson)
+            val restoredInterworld = CosmicAndNationCatalog.decodeInterworldShipments(p.interworldShipmentsJson)
+            val restoredDecrees = p.activeDecreesCsv.split(",")
+                .mapNotNull { runCatching { PresidentialDecree.valueOf(it.trim()) }.getOrNull() }
+                .toSet()
+            val restoredCosmicStocks = CosmicAndNationCatalog.parseCosmicStocks(p.cosmicStocksCsv)
+            val restoredFeedStocks = FeedCatalog.parseFeedStock(p.feedStockCsv).toMutableMap().apply {
+                val syncedMillet = maxOf(this["bird_golden_millet"] ?: 0, p.milletCount)
+                if (syncedMillet > 0) this["bird_golden_millet"] = syncedMillet
+            }
+            val restoredBirdFeed = FeedCatalog.resolveForBird(p.activeBirdFeedId).id
+            val restoredFishFeed = FeedCatalog.resolveForFish(p.activeFishFeedId).id
+            val restoredDiscoveredFeeds = FeedCatalog.parseDiscoveredIds(p.usedFeedIdsCsv) + restoredFeedStocks.keys
+            val restoredBillboards = EmpireAndAdventureCatalog.parseCsvSet(p.billboardsCsv)
+            val restoredVillaUpgrades = EmpireAndAdventureCatalog.parseCsvSet(p.villaUpgradesCsv)
+            val restoredTuning = EmpireAndAdventureCatalog.parseCsvSet(p.tuningUpgradesCsv)
+            val restoredGadgets = EmpireAndAdventureCatalog.parseCsvSet(p.gadgetsCsv)
+            val restoredReptiles = EmpireAndAdventureCatalog.parseCsvSet(p.ownedReptilesCsv)
+            val restoredCompanions = EmpireAndAdventureCatalog.parseCsvSet(p.ownedCompanionsCsv)
+            val restoredCompanionDef = EmpireAndAdventureCatalog.companionById(p.activeCompanionId)
             val codeCrate = loadedCrates.firstOrNull { it.needsCourierCode }
             val restoredCourier = if (codeCrate != null) {
                 CourierProfile(
@@ -507,7 +730,36 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     auctionLots = restoredAuctions,
                     collectedRelics = restoredRelics,
                     earnedTrophies = restoredTrophies,
-                    discoveredCombos = restoredCombos
+                    discoveredCombos = restoredCombos,
+                    governedCountries = restoredGoverned,
+                    interworldShipments = restoredInterworld,
+                    activeDecrees = restoredDecrees,
+                    cosmicStocks = restoredCosmicStocks,
+                    feedStocks = restoredFeedStocks,
+                    activeBirdFeedId = restoredBirdFeed,
+                    activeFishFeedId = restoredFishFeed,
+                    discoveredFeedIds = restoredDiscoveredFeeds,
+                    empireName = p.empireName.ifBlank { "Altın Kanat İmparatorluğu" },
+                    empireFlagId = p.empireFlagId.ifBlank { "flag_crescent_gold" },
+                    empireCurrencyName = p.empireCurrencyName.ifBlank { "Altın" },
+                    ownedBillboards = restoredBillboards,
+                    villaOwned = p.villaOwned,
+                    ownedVillaUpgrades = restoredVillaUpgrades,
+                    ownedTuningParts = restoredTuning,
+                    activeNeonColorId = p.activeNeonColorId.ifBlank { "none" },
+                    customPlateText = p.plateText.ifBlank { "TR-01" },
+                    ownedGadgets = restoredGadgets,
+                    jetpackEnabled = p.jetpackEnabled,
+                    activeCompanionId = p.activeCompanionId,
+                    activeCompanion = restoredCompanionDef,
+                    ownedReptiles = restoredReptiles,
+                    ownedCompanions = restoredCompanions,
+                    storyMissionIndex = p.storyMissionIndex.coerceIn(0, EmpireAndAdventureCatalog.storyMissions.lastIndex),
+                    storyProgress = p.storyProgress,
+                    zooTicketsLevel = p.zooTicketsLevel.coerceAtLeast(1),
+                    zooTicketBankGold = p.zooTicketBankGold.coerceAtLeast(0),
+                    moonCrystals = p.moonCrystals.coerceAtLeast(0),
+                    treasureChestsOpened = p.treasureChestsOpened.coerceAtLeast(0)
                 )
             }
             onlineRepo.prefetchDefaults(c.map { it.speciesId }.distinct())
@@ -556,7 +808,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.Default) {
             var lastNano = System.nanoTime()
             while (true) {
-                delay(16L)
+                val fpsCap = liveRenderState.perfSettings.targetFps
+                val sleepMs = when {
+                    fpsCap <= 32 -> 32L
+                    fpsCap <= 48 -> 21L
+                    else -> 16L
+                }
+                delay(sleepMs)
                 val nowNano = System.nanoTime()
                 val dt = ((nowNano - lastNano) / 1_000_000_000f).coerceIn(0.005f, 0.045f)
                 lastNano = nowNano
@@ -595,8 +853,22 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     abs(moveStickX) > 0.05f || abs(moveStickY) > 0.05f
                 }
+                val tuningSpeedBonusPct = if (isMounted && s.ownedTuningParts.isNotEmpty()) {
+                    var sumPct = 0
+                    for (partId in s.ownedTuningParts) {
+                        sumPct += EmpireAndAdventureCatalog.tuningPartById(partId)?.speedBonusPct ?: 0
+                    }
+                    sumPct
+                } else 0
+                val isJetpackFlying = !isMounted && s.jetpackEnabled && s.jetpackActive
+                val isOnMoonBase = px in 165f..225f && pz in 60f..115f
                 val maxSpeed = when {
-                    isMounted -> if (s.isSprinting) activeVehicle.speedMps + 3.2f else activeVehicle.speedMps
+                    isMounted -> {
+                        val base = if (s.isSprinting) activeVehicle.speedMps + 3.2f else activeVehicle.speedMps
+                        base * (1f + tuningSpeedBonusPct / 100f)
+                    }
+                    isJetpackFlying -> if (s.isSprinting) 15.8f else 12.2f
+                    isOnMoonBase -> if (s.isSprinting) 8.4f else 5.8f
                     s.isSprinting -> 7.6f
                     else -> 4.9f
                 }
@@ -649,7 +921,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             activeVehicle.isAircraft -> 54f
                             activeVehicle.isWatercraft -> 52f
                             activeVehicle.styleTag == "SUPERCAR" || activeVehicle.styleTag == "SPORT" -> 82f
-                            activeVehicle.styleTag in setOf("BIKE", "SCOOTER", "MOTO", "ATV") -> 90f
+                            activeVehicle.styleTag in BIKE_MOTO_ATV_STYLES -> 90f
                             activeVehicle.styleTag == "TRUCK" -> 54f
                             else -> 70f
                         }
@@ -706,7 +978,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     val targetRoll = when {
                         activeVehicle.isAircraft -> -smoothSteerNorm * (9f + 11f * spdRatio) + sin(s.simTimeSec * 1.4f) * (0.9f + weatherFx.windStrength * 0.7f)
                         isBoatOnly -> -smoothSteerNorm * 6.5f * spdRatio + sin(s.simTimeSec * 2.1f) * (2.2f * waveScale)
-                        activeVehicle.styleTag in setOf("BIKE", "SCOOTER", "MOTO") -> -smoothSteerNorm * 11f * spdRatio
+                        activeVehicle.styleTag in BIKE_MOTO_STYLES -> -smoothSteerNorm * 11f * spdRatio
                         else -> smoothSteerNorm * 4.2f * spdRatio
                     }
                     val climbDelta = ((activeVehicle.flightAltitude + s.flightAltitudeAdjust) - floorY).coerceIn(-6f, 6f)
@@ -820,6 +1092,24 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             signedVehicleSpeed *= -0.18f
                             vehicleImpactTimer = 0.22f
                         }
+                    } else if (isJetpackFlying) {
+                        val subSteps = kotlin.math.ceil((moveDist / 0.55f).toDouble()).toInt().coerceIn(1, 6)
+                        val stepDx = (velX * dt) / subSteps
+                        val stepDz = (velZ * dt) / subSteps
+                        for (stIdx in 0 until subSteps) {
+                            val candX = (px + stepDx).coerceIn(-1250f, 1250f)
+                            if (isAircraftAirspaceClear(candX, pz, floorY, activeCityId)) {
+                                px = candX
+                            } else {
+                                velX = 0f
+                            }
+                            val candZ = (pz + stepDz).coerceIn(-360f, 1080f)
+                            if (isAircraftAirspaceClear(px, candZ, floorY, activeCityId)) {
+                                pz = candZ
+                            } else {
+                                velZ = 0f
+                            }
+                        }
                     } else {
                         val allowSwim = !isMounted
                         val margin = when {
@@ -873,9 +1163,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         bobY = sin(s.simTimeSec * waveFreq) * surfaceAmp +
                             cos(s.simTimeSec * (waveFreq * 0.57f)) * (surfaceAmp * 0.45f) + impactJolt
                         swayX = smoothSteerNorm * (if (activeVehicle.isAircraft) 0.035f else 0.022f)
+                    } else if (isJetpackFlying) {
+                        bobY = sin(s.simTimeSec * 3.8f) * 0.055f
+                        swayX = moveStickX * 0.03f
                     } else {
                         walkPhase += dt * (if (s.isSprinting) 13.5f else 9.8f) * (speedNow / maxSpeed).coerceIn(0.4f, 1.15f)
-                        bobY = sin(walkPhase) * (if (s.isSprinting) 0.045f else 0.030f)
+                        val moonHopAmp = if (isOnMoonBase) 0.085f else if (s.isSprinting) 0.045f else 0.030f
+                        bobY = sin(walkPhase) * moonHopAmp
                         swayX = cos(walkPhase * 0.5f) * 0.016f
                         val stepHalf = (walkPhase / PI).toInt()
                         if (stepHalf != lastStepHalf) {
@@ -886,14 +1180,24 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 } else {
                     walkPhase = 0f
-                    val idleAmp = if (activeVehicle.isWatercraft && !activeVehicle.isAircraft) 0.040f else if (isMounted) 0.004f else 0.007f
+                    val idleAmp = if (isJetpackFlying) 0.065f else if (activeVehicle.isWatercraft && !activeVehicle.isAircraft) 0.040f else if (isMounted) 0.004f else 0.007f
                     bobY = sin(s.simTimeSec * 2.1f) * idleAmp
                     swayX = if (isMounted) smoothSteerNorm * 0.010f else 0f
+                }
+
+                if (isJetpackFlying) {
+                    jetpackExhaustAcc += dt
+                    if (jetpackExhaustAcc >= 0.09f) {
+                        jetpackExhaustAcc = 0f
+                        particles.spawnBurst3D(px, floorY + 0.5f, pz, 2, Color(0xFF00E5FF), kind = 0)
+                    }
                 }
 
                 val onSeaSurface = isWaterNavigable(px, pz) && !isArchitectureWalkable(px, pz, floorY, s.player.currentCityId)
                 val targetFloorY = if (activeVehicle.isAircraft) {
                     (activeVehicle.flightAltitude + s.flightAltitudeAdjust).coerceIn(0.45f, 36.0f)
+                } else if (isJetpackFlying) {
+                    (5.2f + s.flightAltitudeAdjust).coerceIn(1.2f, 26.0f)
                 } else if (isBoatOnly || (onSeaSurface && isAmphibian)) {
                     -0.14f + sin(s.simTimeSec * 2.2f) * 0.045f
                 } else if (!isMounted && onSeaSurface) {
@@ -903,10 +1207,20 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     if (abs(floorY - sy) <= 1.25f) sy else floorY
                 } else if (floorY >= 2.20f && px <= 13.9f && pz <= 4.4f) {
                     4.13f
+                } else if (px in 165f..225f && pz in 60f..115f) {
+                    0.25f + if (hasInput) kotlin.math.abs(sin(walkPhase * 0.5f)) * 0.24f else 0f
+                } else if (px in 72f..101f && pz in 182f..210f) {
+                    0.65f
+                } else if (px in 81f..89f && pz in 168f..176f) {
+                    0.38f
+                } else if (px in 65f..108f && pz in 175f..218f) {
+                    0.25f
+                } else if ((px in -152f..-98f || px in -92f..-52f) && pz in 14f..44f) {
+                    0.20f
                 } else {
                     0f
                 }
-                floorY += (targetFloorY - floorY) * (dt * (if (activeVehicle.isAircraft) 3.8f else 18f)).coerceIn(0.05f, 1f)
+                floorY += (targetFloorY - floorY) * (dt * (if (activeVehicle.isAircraft || isJetpackFlying) 3.8f else 18f)).coerceIn(0.05f, 1f)
                 val isFourWheelCab = activeVehicle.styleTag in FOUR_WHEEL_STYLES
                 val py = floorY + when {
                     activeVehicle.isAircraft -> 1.48f
@@ -1391,7 +1705,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         pz = arrivedCity.arrivalZ
                         yaw = 0f
                         soundEngine.playCoinChime()
-                        val cityBranches = CityAndChainCatalog.chainBranches.filter { it.cityId == arrivedCity.id }
+                        val cityBranches = CityAndChainCatalog.branchesForCity(arrivedCity.id)
                         val openHint = if (cityBranches.isNotEmpty()) {
                             " • Şube açmak için Yönetim > Zincir Market veya haritadaki Şube pinini kullan!"
                         } else ""
@@ -1458,15 +1772,21 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         raceGold != 0 ||
                         stolenPet != null ||
                         clearStash ||
-                        speechBubble != s.ambientParrotSpeech ||
-                        runBio
+                        speechBubble != s.ambientParrotSpeech
 
-                val hudInterval = if (isMounted || nextRace != null) 0.12f else if (hasInput || toolSwing > 0f) 0.22f else 0.50f
+                val hudInterval = when {
+                    isMounted || nextRace != null || isJetpackFlying -> 0.10f
+                    hasInput || toolSwing > 0f -> 0.18f
+                    else -> 1.10f
+                }
                 val emitHud = discreteUiChanged || (panelClosed && hudAccumulator >= hudInterval)
-                if (emitHud) hudAccumulator = 0f
+                var bioHudDirty = false
 
                 val yawDelta = yaw - s.yawDeg
-                val pushed = mutateState(syncHud = emitHud) { cur ->
+                val pushed = mutateState(
+                    syncHud = false,
+                    syncCollections = runBio || escapedNewCase != null || arrivedCity != null
+                ) { cur ->
                     val updatedStash = when {
                         clearStash -> null
                         stolenPet != null -> stolenPet
@@ -1697,6 +2017,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         val (progressedCases, capturedNotice) = stepPoliceCases4Hz(next.escapedThiefCases, 0.25f)
 
                         // Progress international cargo shipments every 0.25s
+                        val warpFleetMul = if (PresidentialDecree.WARP_FLEET in next.activeDecrees) 1.75f else 1.0f
                         var shipmentGold = 0
                         var shipmentXp = 0
                         var shipmentDoneCount = 0
@@ -1704,7 +2025,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         val updatedShipments = if (next.activeShipments.isNotEmpty()) {
                             buildList {
                                 for (sh in next.activeShipments) {
-                                    val np = sh.progressSec + 0.25f
+                                    val np = sh.progressSec + 0.25f * warpFleetMul
                                     if (np >= sh.totalDurationSec) {
                                         shipmentGold += sh.expectedPayoutGold
                                         shipmentXp += sh.xpReward
@@ -1718,9 +2039,82 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         } else next.activeShipments
 
+                        // Progress inter-world cosmic shipments every 0.25s
+                        var cosmicGold = 0
+                        var cosmicXp = 0
+                        var cosmicDoneCount = 0
+                        var cosmicToast: String? = null
+                        val cosmicDt = 0.25f * if (PresidentialDecree.WARP_FLEET in next.activeDecrees) 2.0f else 1.0f
+                        val customsBonusMul = if (PresidentialDecree.ZERO_CUSTOMS in next.activeDecrees) 1.12f else 1.0f
+                        val updatedInterworld = if (next.interworldShipments.isNotEmpty()) {
+                            buildList {
+                                for (cw in next.interworldShipments) {
+                                    val np = cw.progress + cosmicDt
+                                    if (np >= cw.totalSec) {
+                                        val pay = (cw.payoutGold * customsBonusMul).roundToInt()
+                                        cosmicGold += pay
+                                        cosmicXp += cw.bonusXp
+                                        cosmicDoneCount++
+                                        cosmicToast = "DÜNYALAR ARASI TESLİMAT (${cw.worldName}): +$pay Altın geldi!"
+                                        soundEngine.playCoinChime()
+                                    } else {
+                                        add(cw.copy(progress = np))
+                                    }
+                                }
+                            }
+                        } else next.interworldShipments
+
+                        // Passive National Treasury Tax accumulation from Governed Countries
+                        var treasuryGain = 0
+                        if (next.governedCountries.isNotEmpty()) {
+                            var perMin = 0f
+                            val mintMul = if (PresidentialDecree.GOLDEN_MINT in next.activeDecrees) 1.5f else 1.0f
+                            for (g in next.governedCountries) {
+                                val pal = CosmicAndNationCatalog.palaceForCity(g.cityId)
+                                perMin += pal.passiveTaxPerMin * (0.75f + g.controlLevel * 0.35f) * (g.taxRatePct / 15f) * mintMul
+                            }
+                            treasuryFractionAcc += (perMin / 60f) * 0.25f
+                            if (treasuryFractionAcc >= 1f) {
+                                treasuryGain = treasuryFractionAcc.toInt()
+                                treasuryFractionAcc -= treasuryGain
+                            }
+                        }
+
+                        // Treasury Festival bonus from active chain branches
+                        var festivalBonusGold = 0
+                        if (PresidentialDecree.TREASURY_FESTIVAL in next.activeDecrees && next.chainBranches.isNotEmpty()) {
+                            if (Random.nextFloat() < 0.08f) {
+                                festivalBonusGold = next.chainBranches.size * 6
+                            }
+                        }
+
+                        // Step active Wedding Raid alert countdown
+                        var updatedWeddingRaid = next.activeWeddingRaid
+                        var weddingToast: String? = null
+                        var weddingWantedAdd = 0
+                        if (updatedWeddingRaid != null) {
+                            val left = updatedWeddingRaid.alertTimeLeftSec - 0.25f
+                            if (left <= 0f) {
+                                val escapeGold = (updatedWeddingRaid.accumulatedGold / 2).coerceAtLeast(180)
+                                cosmicGold += escapeGold
+                                weddingWantedAdd = if (PresidentialDecree.IMMUNITY_SHIELD in next.activeDecrees) 0 else 1
+                                weddingToast = "Düğün güvenliği baskını fark etti! +$escapeGold Altınla sıyrıldın!"
+                                updatedWeddingRaid = null
+                            } else {
+                                updatedWeddingRaid = updatedWeddingRaid.copy(alertTimeLeftSec = left)
+                            }
+                        }
+
+                        val nextCosmicStocks = if (bio.player.dayCount != next.player.dayCount) {
+                            CosmicAndNationCatalog.fluctuateCosmicStocks(next.cosmicStocks, Random)
+                        } else {
+                            next.cosmicStocks
+                        }
+
                         // High wanted stars can also trigger a police patrol encounter when on the ground
                         if (spawnedPolice == null && bio.player.wantedLevel >= 3 && policeCooldownSec <= 0f &&
-                            !bio.player.creativeMode && !activeVehicle.isAircraft && Random.nextFloat() < 0.05f
+                            !bio.player.creativeMode && !activeVehicle.isAircraft &&
+                            PresidentialDecree.IMMUNITY_SHIELD !in next.activeDecrees && Random.nextFloat() < 0.05f
                         ) {
                             val bountyFine = bio.player.wantedLevel * 140
                             spawnedPolice = PoliceOfficerProfile(
@@ -1739,7 +2133,89 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             policeDispatchMsg = "ARANMA ALARMI (${bio.player.wantedLevel}⭐): Polis devriyesi seni arıyor!"
                         }
 
+                        // Step gadget & crystal/chest node cooldowns at 4Hz
+                        val nextCooldowns = if (next.gadgetCooldowns.isNotEmpty()) {
+                            val m = LinkedHashMap<String, Float>(next.gadgetCooldowns.size)
+                            for ((k, v) in next.gadgetCooldowns) {
+                                val rem = v - 0.25f
+                                if (rem > 0f) m[k] = rem
+                            }
+                            m
+                        } else next.gadgetCooldowns
+                        for (ni in 0 until 4) {
+                            if (moonCrystalCooldowns[ni] > 0f) moonCrystalCooldowns[ni] = (moonCrystalCooldowns[ni] - 0.25f).coerceAtLeast(0f)
+                            if (chestCooldowns[ni] > 0f) chestCooldowns[ni] = (chestCooldowns[ni] - 0.25f).coerceAtLeast(0f)
+                        }
+
+                        // Active 3D Companion auto-collects nearby World Relics within autoCollectRadiusM
+                        var companionRelicId: String? = null
+                        var companionRelicGold = 0
+                        var companionRelicXp = 0
+                        var companionRelicToast: String? = null
+                        val activeComp = next.activeCompanion
+                        if (activeComp != null) {
+                            val rad = activeComp.autoCollectRadiusM
+                            val curCity = bio.player.currentCityId
+                            for (rel in MegaContentCatalog.worldRelics) {
+                                if (rel.cityId != curCity || rel.id in next.collectedRelics) continue
+                                if (abs(rel.worldX - px) <= rad && abs(rel.worldZ - pz) <= rad) {
+                                    val bonusGold = (rel.rewardGold * (1f + activeComp.luckBonusPct / 100f)).roundToInt()
+                                    companionRelicId = rel.id
+                                    companionRelicGold = bonusGold
+                                    companionRelicXp = rel.xpReward
+                                    companionRelicToast = "${activeComp.name} eser topladı: ${rel.title} (+$bonusGold Altın)!"
+                                    particles.spawnBurst3D(rel.worldX, rel.worldY + 0.4f, rel.worldZ, 12, activeComp.glowColor, kind = 4)
+                                    soundEngine.playCoinChime()
+                                    break
+                                }
+                            }
+                        }
+
+                        // Passive Aqua Zoo ticket accumulation + Luxury Villa upgrade income
+                        var zooTicketGain = 0
+                        if (next.zooTicketsLevel >= 1 && (next.zooTicketsLevel > 1 || next.creatures.isNotEmpty())) {
+                            val ratePerMin = next.zooTicketsLevel * 42f + next.ownedReptiles.size * 3f
+                            zooTicketFractionAcc += (ratePerMin / 60f) * 0.25f
+                            if (zooTicketFractionAcc >= 1f) {
+                                zooTicketGain = zooTicketFractionAcc.toInt()
+                                zooTicketFractionAcc -= zooTicketGain
+                            }
+                        }
+                        var villaGoldGain = 0
+                        if (next.villaOwned && next.ownedVillaUpgrades.isNotEmpty()) {
+                            var villaPerMin = 0f
+                            for (uid in next.ownedVillaUpgrades) {
+                                villaPerMin += EmpireAndAdventureCatalog.villaUpgrades.firstOrNull { it.id == uid }?.passiveGoldPerMin ?: 0
+                            }
+                            villaIncomeFractionAcc += (villaPerMin / 60f) * 0.25f
+                            if (villaIncomeFractionAcc >= 1f) {
+                                villaGoldGain = villaIncomeFractionAcc.toInt()
+                                villaIncomeFractionAcc -= villaGoldGain
+                            }
+                        }
+
+                        val nextCollectedRelics = if (companionRelicId != null) next.collectedRelics + companionRelicId else next.collectedRelics
+                        val computedStoryProg = computeStoryProgressFor(
+                            missionIndex = next.storyMissionIndex,
+                            creatures = bio.creatures,
+                            discoveredFeedCount = (next.discoveredFeedIds.size - 2).coerceAtLeast(0),
+                            cityDeliveries = bio.player.cityDeliveriesDone,
+                            thievesCaught = bio.player.thievesCaught,
+                            activeCompanionId = next.activeCompanionId,
+                            treasureChestsOpened = next.treasureChestsOpened,
+                            zooTicketsLevel = next.zooTicketsLevel,
+                            villaOwned = next.villaOwned,
+                            villaUpgradesCount = next.ownedVillaUpgrades.size,
+                            weddingsRaided = bio.player.weddingsRaided,
+                            moonCrystals = next.moonCrystals,
+                            governedCount = next.governedCountries.size,
+                            relicsCount = nextCollectedRelics.size
+                        )
+
                         val toast = when {
+                            companionRelicToast != null -> companionRelicToast
+                            cosmicToast != null -> cosmicToast
+                            weddingToast != null -> weddingToast
                             shipmentToast != null -> shipmentToast
                             capturedNotice != null -> capturedNotice
                             policeDispatchMsg != null -> policeDispatchMsg
@@ -1750,22 +2226,55 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             else -> next.toastMessage
                         }
                         dirtySave = true
-                        val totalBioXp = bio.player.xp + shipmentXp
+                        val totalBioXp = bio.player.xp + shipmentXp + cosmicXp + companionRelicXp
                         val hatchedCombos = if (bio.newlyHatchedNames.isNotEmpty()) {
                             next.discoveredCombos + bio.creatures.map {
                                 WorldExpansionEngine.comboKey(it.kind, it.speciesId, it.morphOrVariantId)
                             }
                         } else next.discoveredCombos
+                        val newUrgent = countUrgentCare(bio.habitats)
+                        val newVet = countVetAlerts(bio.creatures)
+                        val totalExtraGold = shipmentGold + cosmicGold + festivalBonusGold + companionRelicGold + villaGoldGain
+                        val zooCap = next.zooTicketsLevel * 1250
+                        val nextZooBank = (next.zooTicketBankGold + zooTicketGain).coerceAtMost(zooCap)
+                        if (bio.newlyHatchedNames.isNotEmpty() ||
+                            bio.newlyUnlockedAlbumIds.isNotEmpty() ||
+                            bio.deadCreatureIds.isNotEmpty() ||
+                            bio.alerts.isNotEmpty() ||
+                            toast != next.toastMessage ||
+                            bio.player.gold + totalExtraGold != next.player.gold ||
+                            bio.player.dayCount != next.player.dayCount ||
+                            bio.player.taxDue != next.player.taxDue ||
+                            customer !== next.activeCustomer ||
+                            spawnedThief !== next.activeThief ||
+                            spawnedPolice !== next.activePolice ||
+                            shipmentDoneCount > 0 ||
+                            cosmicDoneCount > 0 ||
+                            treasuryGain > 0 ||
+                            nextZooBank != next.zooTicketBankGold ||
+                            computedStoryProg != next.storyProgress ||
+                            companionRelicId != null ||
+                            updatedWeddingRaid !== next.activeWeddingRaid ||
+                            newUrgent != next.urgentCareCount ||
+                            newVet != next.vetAlertCount ||
+                            cur.activePanel in BIO_LIVE_PANELS
+                        ) {
+                            bioHudDirty = true
+                        }
                         next = next.copy(
                             player = bio.player.copy(
-                                gold = bio.player.gold + shipmentGold,
+                                gold = bio.player.gold + totalExtraGold,
                                 xp = totalBioXp,
                                 level = (1 + totalBioXp / 180).coerceAtLeast(bio.player.level),
-                                tradeDealsDone = bio.player.tradeDealsDone + shipmentDoneCount
+                                tradeDealsDone = bio.player.tradeDealsDone + shipmentDoneCount,
+                                worldTradeDealsDone = bio.player.worldTradeDealsDone + cosmicDoneCount,
+                                treasuryGold = bio.player.treasuryGold + treasuryGain,
+                                wantedLevel = (bio.player.wantedLevel + weddingWantedAdd).coerceIn(0, 5)
                             ),
                             habitats = bio.habitats,
                             creatures = bio.creatures,
                             eggs = bio.eggs,
+                            collectedRelics = nextCollectedRelics,
                             discoveredCombos = hatchedCombos,
                             shopRating = rating,
                             activeCustomer = customer,
@@ -1773,13 +2282,23 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             activePolice = spawnedPolice,
                             escapedThiefCases = progressedCases,
                             activeShipments = updatedShipments,
+                            interworldShipments = updatedInterworld,
+                            cosmicStocks = nextCosmicStocks,
+                            activeWeddingRaid = updatedWeddingRaid,
+                            gadgetCooldowns = nextCooldowns,
+                            zooTicketBankGold = nextZooBank,
+                            storyProgress = computedStoryProg,
                             toastMessage = toast,
-                            urgentCareCount = countUrgentCare(bio.habitats),
-                            vetAlertCount = countVetAlerts(bio.creatures)
+                            urgentCareCount = newUrgent,
+                            vetAlertCount = newVet
                         )
                     }
                     next
                 }
+            if (emitHud || bioHudDirty) {
+                hudAccumulator = 0f
+                _uiState.value = pushed
+            }
 
             if (saveAccumulator >= 14.0f && dirtySave) {
                 saveAccumulator = 0f
@@ -1933,9 +2452,39 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             return true
         }
 
+        // New Waterfront & Offshore Expansions (Aqua Zoo, Luxury Villa, Moon Base, Treasure Island)
+        if (x in -152.0f..-98.0f && z in 13.5f..44.0f) {
+            if (x in -129.0f..-126.5f && z in 14.5f..17.5f) return false
+            if (x in -123.5f..-121.0f && z in 14.5f..17.5f) return false
+            if (x in -139.0f..-111.0f && z in 23.0f..39.0f) return false
+            if ((x in -150.0f..-141.0f || x in -109.0f..-100.0f) && z in 22.0f..36.0f) return false
+            return true
+        }
+        if (x in -92.0f..-52.0f && z in 13.5f..44.0f) {
+            if (z in 13.8f..14.8f && (x < -76.0f || x > -68.0f)) return false
+            if (x in -88.0f..-68.0f && z in 21.0f..38.0f) return false
+            if (x in -65.4f..-54.6f && z in 23.6f..38.4f) return false
+            return true
+        }
+        if (x in 167.5f..222.5f && z in 62.5f..112.5f) {
+            if (x in 172.0f..188.0f && z in 92.0f..108.0f) return false
+            if (x in 201.0f..215.0f && z in 79.0f..91.0f) return false
+            return true
+        }
+        if ((x in 81.0f..89.0f && z in 168.0f..176.0f) || (x in 65.5f..107.5f && z in 175.5f..217.5f)) {
+            if (x in 80.0f..90.0f && z in 204.0f..212.0f) return false
+            if (x in 95.0f..103.0f && z in 190.0f..201.0f) return false
+            return true
+        }
+
         // Mega Metropolis 600m x 340m Grid Bounds (X: -268..318, Z: -260..29.6)
         if (x < -268f || x > 318f || z < -260f || z > 29.6f) return false
-        if (z > 13.5f && !((z <= 29.6f && x in 4.45f..8.55f) || (z in 27.6f..29.6f && x in 1.5f..11.5f))) return false
+        if (z > 13.5f && !(
+                (z <= 29.6f && x in 4.45f..8.55f) ||
+                    (z in 27.6f..29.6f && x in 1.5f..11.5f) ||
+                    (z in 13.5f..34.0f && x in 118.0f..152.0f)
+                )
+        ) return false
 
         // Active-city landmarks & Chain Market branch buildings (solid in all cities!)
         if (isLandmarkOrBranchBlocked(x, z, cityId)) return false
@@ -2009,6 +2558,14 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         // Avoid pier solid wooden planks & T-head dock
         if (x in 3.8f..9.2f && z in 13.8f..30.2f) return false
         if (x in 1.0f..12.0f && z in 27.1f..30.2f) return false
+        // Avoid Galactic Spaceport waterfront deck (118..152, 14..34)
+        if (x in 117.5f..152.5f && z in 13.8f..34.5f) return false
+        // Avoid Aqua Zoo Marine Park (-152..-98, 14..44) & Luxury Villa (-92..-52, 14..44)
+        if (x in -152.5f..-97.5f && z in 13.8f..44.5f) return false
+        if (x in -92.5f..-51.5f && z in 13.8f..44.5f) return false
+        // Avoid Moon Base platform (165..225, 60..115) & Treasure Island (65..108, 168..218)
+        if (x in 164.5f..225.5f && z in 59.5f..115.5f) return false
+        if (x in 64.5f..108.5f && z in 167.5f..218.5f) return false
         // Avoid lighthouse rocky headland (-28..-20, 28..36)
         if (x in -28.6f..-19.4f && z in 27.4f..36.6f) return false
         return true
@@ -2038,11 +2595,18 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         floorY: Float = liveRenderState.playerFloorY,
         isAircraft: Boolean = liveRenderState.player.activeVehicle.isAircraft
     ): WorldZone = when {
+        x in 165.0f..225.0f && z in 60.0f..115.0f -> WorldZone.MOON_BASE
+        x in 65.0f..108.0f && z in 168.0f..218.0f -> WorldZone.TREASURE_ISLAND
+        x in -152.0f..-98.0f && z in 13.5f..44.0f -> WorldZone.AQUA_ZOO
+        x in -92.0f..-52.0f && z in 13.5f..44.0f -> WorldZone.LUXURY_VILLA
         z > 34f || x < -278f || x > 328f || z < -274f -> WorldZone.OPEN_SEA
         x <= -95f && z in -132f..-34f -> WorldZone.CITY_AIRPORT
         isAircraft && floorY >= 3.2f -> WorldZone.AIRPORT_HELIPAD
         floorY >= 2.20f -> WorldZone.UPSTAIRS
+        x in 118.0f..152.0f && z in 13.5f..34.0f -> WorldZone.COSMIC_PORT
         z > 13.5f -> WorldZone.PIER
+        x in 58.0f..106.0f && z in -184.0f..-136.0f -> WorldZone.CAPITOL_PALACE
+        x in -85.0f..-38.0f && z in -244.0f..-198.0f -> WorldZone.WEDDING_GARDEN
         z <= -84f -> WorldZone.NORTH_VILLAS
         z in -78f..-36f && x in -34f..50f -> WorldZone.CENTRAL_PARK
         z in -78f..-36f && x in 56f..112f -> WorldZone.LOGISTICS_HUB
@@ -2243,11 +2807,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             val cdz = -3.6f - pz
             val cdDist = hypot(cdx, cdz)
             if (cdDist < 5.4f && (cdx * dx + cdz * dz) / cdDist.coerceAtLeast(0.01f) > 0.70f) {
-                val totalV = VehicleType.entries.count { it != VehicleType.NONE }
                 return CrosshairTarget(
                     kind = CrosshairHitKind.CITY_DEALERSHIP,
                     label = "Oto, Tekne & Hava Aracı Galerisi",
-                    subtitle = "$totalV Araç (Tekne, Uçak, Helikopter dahil) & Kargo"
+                    subtitle = "$TOTAL_BUYABLE_VEHICLES Araç (Tekne, Uçak, Helikopter dahil) & Kargo"
                 )
             }
 
@@ -2299,14 +2862,142 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            // Galaktik Yıldız Limanı & Dünyalar Arası Stargate Portalı (X=135.0, Z=25.0)
+            val gpx = 135.0f - px
+            val gpz = 25.0f - pz
+            val gpDist = hypot(gpx, gpz)
+            if (gpDist < 11.5f && (gpx * dx + gpz * dz) / gpDist.coerceAtLeast(0.01f) > 0.55f) {
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.INTERWORLD_PORTAL,
+                    label = "Galaktik Yıldız Portalı & Boyut Limanı",
+                    subtitle = "Ay, Mars, Atlantis & 8 Evrenle Ticaret + Karaborsa"
+                )
+            }
+
+            // Beyaz Saray / Ülke Başkanlık Sarayı (X=82.0, Z=-153.5)
+            val plx = 82.0f - px
+            val plz = -153.5f - pz
+            val plDist = hypot(plx, plz)
+            if (plDist < 10.5f && (plx * dx + plz * dz) / plDist.coerceAtLeast(0.01f) > 0.56f) {
+                val cityIdNow = liveRenderState.player.currentCityId
+                val palace = CosmicAndNationCatalog.palaceForCity(cityIdNow)
+                val ownedPalace = liveRenderState.governedCountries.any { it.cityId == cityIdNow }
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.PRESIDENTIAL_PALACE,
+                    label = palace.palaceName,
+                    subtitle = if (ownedPalace) {
+                        "YÖNETİM SENDE • Hazine, Vergi & Kararnameler"
+                    } else {
+                        "Baskın Düzenle ve ${palace.countryName} Yönetimini Ele Al!"
+                    }
+                )
+            }
+
+            // İso Düğün Alanı - Takı Sandığı (X=-61.5, Z=-226.8)
+            val chx = -61.5f - px
+            val chz = -226.8f - pz
+            val chDist = hypot(chx, chz)
+            if (chDist < 5.6f && (chx * dx + chz * dz) / chDist.coerceAtLeast(0.01f) > 0.66f) {
+                val raid = liveRenderState.activeWeddingRaid
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.WEDDING_GIFT_CHEST,
+                    label = "Altın Takı Sandığı & Çeyrek Kasa",
+                    subtitle = if (raid != null && !raid.chestLootCollected) {
+                        "Dokun ve +750 Altın takı sandığını kap!"
+                    } else {
+                        "Düğün Baskını Menüsünü Aç (İso'nun Kır Düğünü)"
+                    }
+                )
+            }
+
+            // İso Kır Düğünü Sahnesi & Çiçek Tagı (X=-61.5, Z=-231.5) veya DJ Sahnesi (-75.5, -222.0)
+            val wvx = -61.5f - px
+            val wvz = -231.5f - pz
+            val wvDist = hypot(wvx, wvz)
+            val djx = -75.5f - px
+            val djz = -222.0f - pz
+            val djDist = hypot(djx, djz)
+            if ((wvDist < 10.0f && (wvx * dx + wvz * dz) / wvDist.coerceAtLeast(0.01f) > 0.56f) ||
+                (djDist < 8.5f && (djx * dx + djz * dz) / djDist.coerceAtLeast(0.01f) > 0.56f)
+            ) {
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.WEDDING_VENUE,
+                    label = "İso'nun Mafya Kır Düğünü Sahnesi",
+                    subtitle = "Orkestra sızması, pasta oyalaması & Takı Baskını!"
+                )
+            }
+
+            // Ay Üssü Parlayan Ay Kristalleri (4 Düğüm)
+            if (px in 162f..228f && pz in 58f..118f) {
+                for (i in 0 until 4) {
+                    val mcx = (if (i % 2 == 0) 178f + i * 7f else 208f + i * 2.5f) - px
+                    val mcz = (68f + i * 9f) - pz
+                    val mcDist = hypot(mcx, mcz)
+                    if (mcDist < 6.8f && (mcx * dx + mcz * dz) / mcDist.coerceAtLeast(0.01f) > 0.60f) {
+                        val ready = moonCrystalCooldowns[i] <= 0f
+                        return CrosshairTarget(
+                            kind = CrosshairHitKind.MOON_CRYSTAL,
+                            label = "Ay Kristali Damarı #${i + 1}",
+                            subtitle = if (ready) "Dokun ve nadir Ay Kristali + Altın çıkar!" else "Yeniden kristalleşiyor (${moonCrystalCooldowns[i].roundToInt()}sn)",
+                            gridX = i
+                        )
+                    }
+                }
+            }
+
+            // Hazine Adası Korsan Sandıkları (4 Sandık)
+            if (px in 60f..112f && pz in 166f..220f) {
+                for (i in 0 until 4) {
+                    val tcx = CHEST_COORDS_X[i] - px
+                    val tcz = CHEST_COORDS_Z[i] - pz
+                    val tcDist = hypot(tcx, tcz)
+                    if (tcDist < 7.8f && (tcx * dx + tcz * dz) / tcDist.coerceAtLeast(0.01f) > 0.60f) {
+                        val ready = chestCooldowns[i] <= 0f
+                        return CrosshairTarget(
+                            kind = CrosshairHitKind.TREASURE_CHEST,
+                            label = "Korsan Hazine Sandığı #${i + 1}",
+                            subtitle = if (ready) "Sandığı kaz & altın ganimetini çıkar!" else "Yeni hazine gömülüyor (${chestCooldowns[i].roundToInt()}sn)",
+                            gridX = i
+                        )
+                    }
+                }
+            }
+
+            // Aqua Zoo Bilet Gişesi (-125, 16)
+            val zbx = -125.0f - px
+            val zbz = 16.0f - pz
+            val zbDist = hypot(zbx, zbz)
+            if (zbDist < 6.2f && (zbx * dx + zbz * dz) / zbDist.coerceAtLeast(0.01f) > 0.62f) {
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.AQUA_ZOO_BOOTH,
+                    label = "Aqua Zoo Bilet & Tünel Gişesi",
+                    subtitle = "Biriken ${liveRenderState.zooTicketBankGold} Altını topla & Parkı yönet"
+                )
+            }
+
+            // Boğaziçi Lüks Villa Kapısı (-72, 16.2)
+            val vgx = -72.0f - px
+            val vgz = 16.2f - pz
+            val vgDist = hypot(vgx, vgz)
+            if (vgDist < 6.2f && (vgx * dx + vgz * dz) / vgDist.coerceAtLeast(0.01f) > 0.62f) {
+                return CrosshairTarget(
+                    kind = CrosshairHitKind.LUXURY_VILLA_GATE,
+                    label = if (liveRenderState.villaOwned) "Boğaziçi Lüks Malikanen" else "Satılık Lüks Malikane",
+                    subtitle = "Villa yükseltmelerini, Koi deresi & helipadini aç"
+                )
+            }
+
             // 3D Koleksiyon Eserleri (Her şehirde 20 adet)
             val curCity = liveRenderState.player.currentCityId
             val collectedSet = liveRenderState.collectedRelics
             for (relic in MegaContentCatalog.worldRelics) {
                 if (relic.cityId != curCity || relic.id in collectedSet) continue
                 val rx = relic.worldX - px
-                val ry = relic.worldY - py
+                if (abs(rx) > 5.0f) continue
                 val rz = relic.worldZ - pz
+                if (abs(rz) > 5.0f) continue
+                val ry = relic.worldY - py
+                if (abs(ry) > 5.0f) continue
                 val rDist = kotlin.math.sqrt(rx * rx + ry * ry + rz * rz)
                 if (rDist < 5.0f && (rx * dx + ry * dy + rz * dz) / rDist.coerceAtLeast(0.01f) > 0.70f) {
                     return CrosshairTarget(
@@ -2319,10 +3010,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             // Zincir Market Şube Noktaları (Dış cephe veya yürüyerek girdiğin iç tezgah!)
-            for (br in CityAndChainCatalog.chainBranches) {
-                if (br.cityId != curCity) continue
+            for (br in CityAndChainCatalog.branchesForCity(curCity)) {
                 val bx = br.worldX - px
+                if (abs(bx) > 8.5f) continue
                 val bz = (br.worldZ - 2.3f) - pz
+                if (abs(bz) > 8.5f) continue
                 val bDist = hypot(bx, bz)
                 if (bDist < 8.5f && (bx * dx + bz * dz) / bDist.coerceAtLeast(0.01f) > 0.62f) {
                     val owned = liveRenderState.chainBranches.any { it.id == br.id }
@@ -2601,8 +3293,9 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addLookDelta(dYawDeg: Float, dPitchDeg: Float) {
-        mutateState(syncHud = false) { st ->
-            st.copy(
+        synchronized(stateLock) {
+            val st = liveRenderState
+            liveRenderState = st.copy(
                 yawDeg = (st.yawDeg + dYawDeg) % 360f,
                 pitchDeg = (st.pitchDeg + dPitchDeg).coerceIn(-42f, 45f)
             )
@@ -2644,6 +3337,14 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             CrosshairHitKind.UPSTAIRS_TV -> cycleUpstairsTvChannel()
             CrosshairHitKind.UPSTAIRS_SOFA -> restOnUpstairsSofa()
             CrosshairHitKind.CORAL_DIVE_SPOT -> openPanel(ActivePanel.CORAL_DIVE)
+            CrosshairHitKind.INTERWORLD_PORTAL -> openPanel(ActivePanel.INTERWORLD_TRADE)
+            CrosshairHitKind.PRESIDENTIAL_PALACE -> openPanel(ActivePanel.PALACE_GOVERNANCE)
+            CrosshairHitKind.WEDDING_VENUE -> openPanel(ActivePanel.WEDDING_RAID)
+            CrosshairHitKind.WEDDING_GIFT_CHEST -> collectWeddingChestInWorld()
+            CrosshairHitKind.MOON_CRYSTAL -> harvestMoonCrystal(target.gridX)
+            CrosshairHitKind.TREASURE_CHEST -> digTreasureChest(target.gridX)
+            CrosshairHitKind.AQUA_ZOO_BOOTH -> openPanel(ActivePanel.VILLA_ZOO)
+            CrosshairHitKind.LUXURY_VILLA_GATE -> openPanel(ActivePanel.VILLA_ZOO)
             CrosshairHitKind.HABITAT -> {
                 val hab = s.habitats.firstOrNull { it.id == target.habitatId }
                 if (hab != null) applyToolOnHabitat(hab)
@@ -2906,7 +3607,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
 
     fun jumpToZone(zone: WorldZone) {
         soundEngine.playUiPop()
-        val floorY = if (zone == WorldZone.UPSTAIRS) 4.13f else 0f
+        val floorY = when (zone) {
+            WorldZone.UPSTAIRS -> 4.13f
+            WorldZone.MOON_BASE -> 0.25f
+            WorldZone.TREASURE_ISLAND -> 0.65f
+            WorldZone.AQUA_ZOO, WorldZone.LUXURY_VILLA -> 0.20f
+            else -> 0f
+        }
         val yaw = when (zone) {
             WorldZone.ROOM -> 0f
             WorldZone.SHOP -> 0f
@@ -2924,8 +3631,15 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             WorldZone.NORTH_VILLAS -> 0f
             WorldZone.LOGISTICS_HUB -> 180f
             WorldZone.EAST_PLAZA -> -90f
+            WorldZone.CAPITOL_PALACE -> 0f
+            WorldZone.WEDDING_GARDEN -> 0f
+            WorldZone.COSMIC_PORT -> 180f
             WorldZone.PIER -> 180f
             WorldZone.OPEN_SEA -> 180f
+            WorldZone.MOON_BASE -> 0f
+            WorldZone.TREASURE_ISLAND -> 0f
+            WorldZone.AQUA_ZOO -> 180f
+            WorldZone.LUXURY_VILLA -> 180f
         }
         mutateState { st ->
             val v = st.player.activeVehicle
@@ -3162,40 +3876,77 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun feedBirdsInHabitat(habitatId: Long, useMillet: Boolean) {
+    fun feedBirdsInHabitat(habitatId: Long, useMillet: Boolean, customFeedId: String? = null) {
         val s = liveRenderState
         if (useMillet && s.player.milletCount <= 0 && !s.player.creativeMode) {
-            showToast("Dal darı kalmadı! Toptancıdan sipariş edebilirsiniz.")
+            showToast("Dal darı kalmadı! Toptancıdan veya 200 Çeşit Yem Merkezinden alabilirsiniz.")
             return
+        }
+        val requestedFeed = when {
+            customFeedId != null -> FeedCatalog.resolveForBird(customFeedId)
+            useMillet -> FeedCatalog.resolveForBird("bird_golden_millet")
+            else -> FeedCatalog.resolveForBird(s.activeBirdFeedId)
+        }
+        val stockCount = s.feedStocks[requestedFeed.id] ?: 0
+        val effectiveFeed = if (
+            requestedFeed.isFreeBasic ||
+            s.player.creativeMode ||
+            stockCount > 0 ||
+            (useMillet && s.player.milletCount > 0)
+        ) {
+            requestedFeed
+        } else {
+            FeedCatalog.resolveForBird(FeedCatalog.DEFAULT_BIRD_FEED_ID)
         }
         val hab = liveRenderState.habitats.firstOrNull { it.id == habitatId }
         if (hab != null) {
             val baseY = if (hab.zone == WorldZone.UPSTAIRS) 4.13f else 0f
-            particles.spawnBurst3D(hab.gridX.toFloat(), baseY + 1.45f, hab.gridY.toFloat(), 8, Color(0xFFFFD54F), kind = 3)
+            particles.spawnBurst3D(hab.gridX.toFloat(), baseY + 1.45f, hab.gridY.toFloat(), 10, effectiveFeed.badgeColor, kind = 3)
         }
         val firstBird = s.creatures.firstOrNull { it.habitatId == habitatId && it.kind == CreatureKind.BIRD }
         val feedSp = firstBird?.let { SpeciesCatalog.birdById(it.speciesId) }
         soundEngine.playRealisticBirdCall(feedSp?.id ?: "budgie", feedSp?.songPitchHz ?: 2200f)
         val nowMs = System.currentTimeMillis()
         mutateState { st ->
+            val updatedStocks = st.feedStocks.toMutableMap()
+            if (!effectiveFeed.isFreeBasic && !st.player.creativeMode) {
+                val cur = updatedStocks[effectiveFeed.id] ?: 0
+                if (cur > 0) updatedStocks[effectiveFeed.id] = cur - 1
+            }
+            val nextMillet = if (effectiveFeed.id == "bird_golden_millet" && !st.player.creativeMode) {
+                (st.player.milletCount - 1).coerceAtLeast(0)
+            } else st.player.milletCount
+            val nextBirdFeedId = if (
+                effectiveFeed.id == st.activeBirdFeedId &&
+                !effectiveFeed.isFreeBasic &&
+                (updatedStocks[effectiveFeed.id] ?: 0) <= 0
+            ) FeedCatalog.DEFAULT_BIRD_FEED_ID else st.activeBirdFeedId
             st.copy(
                 player = st.player.copy(
-                    milletCount = if (useMillet && !st.player.creativeMode) (st.player.milletCount - 1).coerceAtLeast(0) else st.player.milletCount,
-                    xp = st.player.xp + 8
+                    milletCount = nextMillet,
+                    xp = st.player.xp + 8 + effectiveFeed.rarityTier * 2
                 ),
+                feedStocks = updatedStocks,
+                activeBirdFeedId = nextBirdFeedId,
+                discoveredFeedIds = st.discoveredFeedIds + effectiveFeed.id,
                 habitats = st.habitats.map { if (it.id == habitatId) it.copy(foodLevel = 100f) else it },
                 creatures = st.creatures.map {
                     if (it.habitatId == habitatId && it.kind == CreatureKind.BIRD) {
                         it.copy(
-                            hunger = (it.hunger + if (useMillet) 45f else 35f).coerceAtMost(100f),
-                            bond = (it.bond + if (useMillet) 8f else 2f).coerceAtMost(100f),
-                            funScore = (it.funScore + 10f).coerceAtMost(100f),
+                            hunger = (it.hunger + effectiveFeed.hungerGain).coerceAtMost(100f),
+                            bond = (it.bond + effectiveFeed.bondGain).coerceAtMost(100f),
+                            health = (it.health + effectiveFeed.healthGain).coerceAtMost(100f),
+                            funScore = (it.funScore + effectiveFeed.funGain).coerceAtMost(100f),
                             lastFedMs = nowMs,
                             unfedHours = 0f
                         )
                     } else it
                 },
-                toastMessage = if (useMillet) "Elden dal darı verildi! Bağ güçlendi." else "Kuş yemliği dolduruldu."
+                toastMessage = if (effectiveFeed.id == requestedFeed.id) {
+                    "${effectiveFeed.name} verildi! (+${effectiveFeed.hungerGain.roundToInt()} Açlık, +${effectiveFeed.bondGain.roundToInt()} Bağ)"
+                } else {
+                    "${requestedFeed.name} tükendi, standart kuş yemi verildi!"
+                }
             )
         }
         advanceQuest("feed", 1)
@@ -3356,39 +4107,65 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         dirtySave = true
     }
 
-    fun feedFishInTank(habitatId: Long) {
+    fun feedFishInTank(habitatId: Long, customFeedId: String? = null) {
         val s = liveRenderState
         val hab = s.habitats.firstOrNull { it.id == habitatId } ?: return
+        val requestedFeed = FeedCatalog.resolveForFish(customFeedId ?: s.activeFishFeedId)
+        val stockCount = s.feedStocks[requestedFeed.id] ?: 0
+        val effectiveFeed = if (requestedFeed.isFreeBasic || s.player.creativeMode || stockCount > 0) {
+            requestedFeed
+        } else {
+            FeedCatalog.resolveForFish(FeedCatalog.DEFAULT_FISH_FEED_ID)
+        }
         val baseY = if (hab.zone == WorldZone.UPSTAIRS) 4.13f else 0f
-        particles.spawnBurst3D(hab.gridX.toFloat(), baseY + 1.55f, hab.gridY.toFloat(), 10, Color(0xFF4DD0E1), kind = 2)
+        particles.spawnBurst3D(hab.gridX.toFloat(), baseY + 1.55f, hab.gridY.toFloat(), 10, effectiveFeed.badgeColor, kind = 2)
         soundEngine.playWaterSplash()
         val nextCount = hab.fedTodayCount + 1
         val overfed = nextCount > 2
         val nowMs = System.currentTimeMillis()
         mutateState { st ->
+            val updatedStocks = st.feedStocks.toMutableMap()
+            if (!effectiveFeed.isFreeBasic && !st.player.creativeMode) {
+                val cur = updatedStocks[effectiveFeed.id] ?: 0
+                if (cur > 0) updatedStocks[effectiveFeed.id] = cur - 1
+            }
+            val nextFishFeedId = if (
+                effectiveFeed.id == st.activeFishFeedId &&
+                !effectiveFeed.isFreeBasic &&
+                (updatedStocks[effectiveFeed.id] ?: 0) <= 0
+            ) FeedCatalog.DEFAULT_FISH_FEED_ID else st.activeFishFeedId
             st.copy(
+                player = st.player.copy(xp = st.player.xp + 6 + effectiveFeed.rarityTier * 2),
+                feedStocks = updatedStocks,
+                activeFishFeedId = nextFishFeedId,
+                discoveredFeedIds = st.discoveredFeedIds + effectiveFeed.id,
                 habitats = st.habitats.map { h ->
                     if (h.id == habitatId) {
+                        val baseDelta = if (overfed) 0.65f else 0f
+                        val nextAmmonia = (h.ammonia + baseDelta + effectiveFeed.ammoniaDelta).coerceIn(0f, 8f)
                         h.copy(
                             fedTodayCount = nextCount,
                             foodLevel = 100f,
-                            ammonia = if (overfed) (h.ammonia + 0.65f).coerceAtMost(8f) else h.ammonia
+                            ammonia = nextAmmonia
                         )
                     } else h
                 },
                 creatures = st.creatures.map {
                     if (it.habitatId == habitatId && it.kind == CreatureKind.FISH) {
                         it.copy(
-                            hunger = (it.hunger + 42f).coerceAtMost(100f),
+                            hunger = (it.hunger + effectiveFeed.hungerGain).coerceAtMost(100f),
+                            bond = (it.bond + effectiveFeed.bondGain).coerceAtMost(100f),
+                            health = (it.health + effectiveFeed.healthGain).coerceAtMost(100f),
+                            funScore = (it.funScore + effectiveFeed.funGain).coerceAtMost(100f),
                             lastFedMs = nowMs,
                             unfedHours = 0f
                         )
                     } else it
                 },
                 toastMessage = if (overfed) {
-                    "Uyarı: Günde 2'den fazla yem amonyağı yükseltti!"
+                    "Uyarı: Günde 2'den fazla yem amonyağı yükseltti! (${effectiveFeed.name})"
                 } else {
-                    "Balıklar beslendi ($nextCount/2 günlük ideal öğün)."
+                    "${effectiveFeed.name} verildi ($nextCount/2 öğün)."
                 }
             )
         }
@@ -4103,8 +4880,15 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             CratePayloadKind.SUPPLY_MILLET, CratePayloadKind.SUPPLY_MED -> {
                 val isMillet = crate.payloadKind == CratePayloadKind.SUPPLY_MILLET
                 mutateState { st ->
+                    val nextStocks = if (isMillet) {
+                        st.feedStocks.toMutableMap().apply {
+                            this["bird_golden_millet"] = (this["bird_golden_millet"] ?: 0) + 6
+                        }
+                    } else st.feedStocks
                     st.copy(
                         unboxedCrates = st.unboxedCrates.filterNot { it.id == crateId },
+                        feedStocks = nextStocks,
+                        discoveredFeedIds = if (isMillet) st.discoveredFeedIds + "bird_golden_millet" else st.discoveredFeedIds,
                         player = st.player.copy(
                             milletCount = if (isMillet) st.player.milletCount + 6 else st.player.milletCount,
                             medicineCount = if (!isMillet) st.player.medicineCount + 5 else st.player.medicineCount,
@@ -5503,8 +6287,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         val bestVeh = s.player.activeVehicle.takeIf { it != VehicleType.NONE }
             ?: owned.maxByOrNull { it.cargoBonus }
             ?: VehicleType.NONE
-        val payout = WorldActivitiesCatalog.computeIntlProfit(partner, bestVeh, s.player.dayCount)
-        val duration = WorldActivitiesCatalog.computeIntlDurationSec(partner, bestVeh)
+        val zeroCustoms = PresidentialDecree.ZERO_CUSTOMS in s.activeDecrees
+        val payout = (WorldActivitiesCatalog.computeIntlProfit(partner, bestVeh, s.player.dayCount) *
+            if (zeroCustoms) 1.15f else 1.0f).roundToInt()
+        val duration = WorldActivitiesCatalog.computeIntlDurationSec(partner, bestVeh) /
+            if (PresidentialDecree.WARP_FLEET in s.activeDecrees) 1.4f else 1.0f
         val shipment = ActiveIntlShipment(
             id = "intl_${System.currentTimeMillis()}_${partner.code}",
             countryCode = partner.code,
@@ -6346,6 +7133,607 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ============================================================
+    // INTER-WORLD TRADE, COUNTRY PALACE GOVERNANCE, BLACK MARKET & WEDDING RAIDS
+    // ============================================================
+
+    fun launchInterworldShipment(worldId: String) {
+        val s = liveRenderState
+        val world = CosmicAndNationCatalog.worldById(worldId)
+        if (s.player.level < world.minLevel && !s.player.creativeMode) {
+            showToast("${world.name} rotası için Seviye ${world.minLevel} gerekiyor!")
+            return
+        }
+        if (s.interworldShipments.size >= 4) {
+            showToast("Aynı anda en fazla 4 dünyalar arası portal sevkiyatı çalışabilir!")
+            return
+        }
+        val cost = world.launchCostGold
+        if (s.player.gold < cost && !s.player.creativeMode) {
+            showToast("${world.name} kargosu için $cost Altın gerekiyor!")
+            return
+        }
+        val owned = parseOwnedVehicles(s.player.ownedVehiclesCsv)
+        val hasUfo = s.player.activeVehicle == VehicleType.UFO_SAUCER || VehicleType.UFO_SAUCER in owned
+        val hasJet = s.player.activeVehicle.isAircraft || owned.any { it.isAircraft }
+        val mul = when {
+            hasUfo -> world.ufoBonusMultiplier
+            hasJet -> 1.25f
+            else -> 1.0f
+        }
+        val payout = (world.basePayoutGold * mul).roundToInt()
+        val duration = if (hasUfo) (world.transitSec * 0.65f).coerceAtLeast(8f) else world.transitSec
+        val shipment = ActiveInterworldShipment(
+            id = "iw_${System.currentTimeMillis()}_${world.id}",
+            worldId = world.id,
+            worldName = world.name,
+            cargoLabel = world.importItemTitle,
+            progress = 0f,
+            totalSec = duration,
+            payoutGold = payout,
+            bonusXp = 42 + world.minLevel * 10
+        )
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(135f, 2.5f, 25f, 18, world.accentColor, kind = 4)
+        mutateState { st ->
+            st.copy(
+                interworldShipments = st.interworldShipments + shipment,
+                player = st.player.copy(
+                    gold = if (st.player.creativeMode) st.player.gold else st.player.gold - cost
+                ),
+                toastMessage = "PORTAL AÇILDI! ${world.name} kargosu fırlatıldı (${duration.roundToInt()}sn • +$payout Altın)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyCosmicStock(symbol: String, qty: Int) {
+        val s = liveRenderState
+        val target = s.cosmicStocks.firstOrNull { it.symbol == symbol } ?: return
+        val cost = target.price * qty
+        if (s.player.gold < cost && !s.player.creativeMode) {
+            showToast("$qty lot ${target.symbol} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        val updated = s.cosmicStocks.map {
+            if (it.symbol == symbol) it.copy(ownedShares = it.ownedShares + qty) else it
+        }
+        mutateState { st ->
+            st.copy(
+                cosmicStocks = updated,
+                player = st.player.copy(
+                    gold = if (st.player.creativeMode) st.player.gold else st.player.gold - cost
+                ),
+                toastMessage = "$qty adet ${target.name} (${target.worldTag}) hissesi alındı!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun sellCosmicStockAll(symbol: String) {
+        val s = liveRenderState
+        val target = s.cosmicStocks.firstOrNull { it.symbol == symbol } ?: return
+        if (target.ownedShares <= 0) return
+        val revenue = target.price * target.ownedShares
+        soundEngine.playCoinChime()
+        val updated = s.cosmicStocks.map {
+            if (it.symbol == symbol) it.copy(ownedShares = 0) else it
+        }
+        mutateState { st ->
+            st.copy(
+                cosmicStocks = updated,
+                player = st.player.copy(gold = st.player.gold + revenue),
+                toastMessage = "${target.ownedShares} adet ${target.symbol} satıldı (+$revenue Altın)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyBlackMarketDeal(dealId: String) {
+        val s = liveRenderState
+        val deal = CosmicAndNationCatalog.blackMarketDeals.firstOrNull { it.id == dealId } ?: return
+        if (s.player.gold < deal.costGold && !s.player.creativeMode) {
+            showToast("${deal.title} için ${deal.costGold} Altın gerekiyor!")
+            return
+        }
+        val fee = if (s.player.creativeMode) 0 else deal.costGold
+        soundEngine.playCoinChime()
+        when (deal.id) {
+            "bm_cosmic_egg" -> {
+                val targetHab = s.habitats.firstOrNull { h ->
+                    s.creatures.count { it.habitatId == h.id } < h.type.capacity
+                }
+                if (targetHab != null) {
+                    val isAqua = targetHab.type.isAquatic
+                    val exoticSpecies = if (isAqua) {
+                        SpeciesCatalog.fishSpecies.random()
+                    } else {
+                        null
+                    }
+                    val pet = if (isAqua && exoticSpecies != null) {
+                        val v = SpeciesCatalog.fishVariants.filter { it.rarityMultiplier >= 1.4f }.ifEmpty { SpeciesCatalog.fishVariants }.random()
+                        CreatureEntity(
+                            habitatId = targetHab.id,
+                            kind = CreatureKind.FISH,
+                            speciesId = exoticSpecies.id,
+                            morphOrVariantId = v.id,
+                            carrierGeneId = v.id,
+                            name = "Kozmik ${exoticSpecies.name}",
+                            sex = if (Random.nextBoolean()) Sex.MALE else Sex.FEMALE,
+                            bond = 60f,
+                            careScore = 95f,
+                            salePrice = 1150,
+                            posX = 0.45f,
+                            posY = 0.45f
+                        )
+                    } else {
+                        val bird = SpeciesCatalog.birdSpecies.random()
+                        val m = SpeciesCatalog.birdMorphs.filter { it.rarityMultiplier >= 1.5f }.ifEmpty { SpeciesCatalog.birdMorphs }.random()
+                        CreatureEntity(
+                            habitatId = targetHab.id,
+                            kind = CreatureKind.BIRD,
+                            speciesId = bird.id,
+                            morphOrVariantId = m.id,
+                            carrierGeneId = m.id,
+                            name = "Kozmik ${bird.name}",
+                            ringCode = "COS-${Random.nextInt(100, 999)}",
+                            sex = if (Random.nextBoolean()) Sex.MALE else Sex.FEMALE,
+                            personality = BirdPersonality.TALKATIVE,
+                            bond = 65f,
+                            careScore = 96f,
+                            salePrice = 1280,
+                            isFreeFlying = targetHab.type == HabitatType.AVIARY_GARDEN || targetHab.type == HabitatType.AVIARY_INDOOR,
+                            posX = 0.45f,
+                            posY = 0.45f
+                        )
+                    }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val id = repo.creatureDao.upsert(pet)
+                        val combo = WorldExpansionEngine.comboKey(pet.kind, pet.speciesId, pet.morphOrVariantId)
+                        mutateState { st ->
+                            val nextXp = st.player.xp + 95
+                            st.copy(
+                                creatures = st.creatures + pet.copy(id = id),
+                                discoveredCombos = st.discoveredCombos + combo,
+                                player = st.player.copy(
+                                    gold = (st.player.gold - fee).coerceAtLeast(0),
+                                    xp = nextXp,
+                                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                                    reputation = st.player.reputation + 5
+                                ),
+                                toastMessage = "KARABORSADAN MUTASYON! ${pet.name} -> ${targetHab.title} kafesine eklendi!"
+                            )
+                        }
+                        dirtySave = true
+                    }
+                    return
+                } else {
+                    val payout = Random.nextInt(1750, 2650)
+                    mutateState { st ->
+                        val nextXp = st.player.xp + 110
+                        st.copy(
+                            player = st.player.copy(
+                                gold = (st.player.gold - fee + payout).coerceAtLeast(0),
+                                xp = nextXp,
+                                level = (1 + nextXp / 180).coerceAtLeast(st.player.level)
+                            ),
+                            toastMessage = "Sandıktan nadir boyut kristali çıktı! +$payout Altın & +110 XP!"
+                        )
+                    }
+                }
+            }
+            "bm_palace_key" -> {
+                mutateState { st ->
+                    val nextXp = st.player.xp + 220
+                    st.copy(
+                        activePolice = null,
+                        player = st.player.copy(
+                            gold = (st.player.gold - fee).coerceAtLeast(0),
+                            wantedLevel = 0,
+                            milletCount = st.player.milletCount + 5,
+                            medicineCount = st.player.medicineCount + 3,
+                            xp = nextXp,
+                            level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                            reputation = st.player.reputation + 6
+                        ),
+                        toastMessage = "Zırhlı Kart aktive edildi! Aranma 0⭐, +5 Dal Darı, +3 İlaç, +220 XP!"
+                    )
+                }
+            }
+            "bm_wedding_vip" -> {
+                val winGold = Random.nextInt(1200, 2401)
+                mutateState { st ->
+                    val nextXp = st.player.xp + 80
+                    st.copy(
+                        player = st.player.copy(
+                            gold = (st.player.gold - fee + winGold).coerceAtLeast(0),
+                            xp = nextXp,
+                            level = (1 + nextXp / 180).coerceAtLeast(st.player.level)
+                        ),
+                        toastMessage = "İso VIP Davetiyesi satıldı! Karaborsadan +$winGold Altın ciro!"
+                    )
+                }
+            }
+            else -> {
+                mutateState { st ->
+                    val nextXp = st.player.xp + 70
+                    st.copy(
+                        activePolice = null,
+                        player = st.player.copy(
+                            gold = (st.player.gold - fee + 1150).coerceAtLeast(0),
+                            taxDue = 0,
+                            taxOverdueDays = 0,
+                            policeFineDue = 0,
+                            xp = nextXp,
+                            level = (1 + nextXp / 180).coerceAtLeast(st.player.level)
+                        ),
+                        toastMessage = "Vergi & Polis cezaları sıfırlandı + 1150 Altın temettü eklendi!"
+                    )
+                }
+            }
+        }
+        dirtySave = true
+    }
+
+    fun stormPalace(cityId: String, perfectStealth: Boolean) {
+        val s = liveRenderState
+        val palace = CosmicAndNationCatalog.palaceForCity(cityId)
+        val alreadyGoverned = s.governedCountries.any { it.cityId == cityId }
+        val starGain = if (PresidentialDecree.IMMUNITY_SHIELD in s.activeDecrees || perfectStealth) {
+            1
+        } else {
+            (palace.securityTier / 2).coerceIn(1, 3)
+        }
+        val loot = if (alreadyGoverned) {
+            (palace.raidGoldLoot * 0.45f).roundToInt()
+        } else {
+            (palace.raidGoldLoot * if (perfectStealth) 1.25f else 1.0f).roundToInt()
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(82f, 2.2f, -154f, 26, Color(0xFFFFD54F), kind = 4)
+        mutateState { st ->
+            val updatedGoverned = if (alreadyGoverned) {
+                st.governedCountries.map {
+                    if (it.cityId == cityId) it.copy(totalCollectedGold = it.totalCollectedGold + loot) else it
+                }
+            } else {
+                st.governedCountries + GovernedCountryState(
+                    cityId = cityId,
+                    controlLevel = 1,
+                    taxRatePct = 15,
+                    totalCollectedGold = loot
+                )
+            }
+            val nextXp = st.player.xp + 95 + palace.securityTier * 18
+            st.copy(
+                governedCountries = updatedGoverned,
+                player = st.player.copy(
+                    gold = st.player.gold + loot,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 8,
+                    heistsCompleted = st.player.heistsCompleted + 1,
+                    wantedLevel = if (PresidentialDecree.IMMUNITY_SHIELD in st.activeDecrees) {
+                        st.player.wantedLevel
+                    } else {
+                        (st.player.wantedLevel + starGain).coerceIn(0, 5)
+                    }
+                ),
+                toastMessage = if (alreadyGoverned) {
+                    "${palace.palaceName} hazinesi denetlendi! +$loot Altın ekstra gelir!"
+                } else {
+                    "DARBE BAŞARILI! ${palace.palaceName} ele geçirildi (${palace.countryName})! +$loot Altın!"
+                }
+            )
+        }
+        dirtySave = true
+    }
+
+    fun fortifyGovernedCountry(cityId: String) {
+        val s = liveRenderState
+        val cur = s.governedCountries.firstOrNull { it.cityId == cityId } ?: return
+        if (cur.controlLevel >= 3) {
+            showToast("Bu ülke zaten Seviye 3 Mutlak Yönetim gücünde!")
+            return
+        }
+        val cost = if (cur.controlLevel == 1) 900 else 1600
+        if (s.player.gold < cost && !s.player.creativeMode) {
+            showToast("Saray tahkimatı için $cost Altın gerekiyor!")
+            return
+        }
+        val palace = CosmicAndNationCatalog.palaceForCity(cityId)
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                governedCountries = st.governedCountries.map {
+                    if (it.cityId == cityId) it.copy(controlLevel = (it.controlLevel + 1).coerceAtMost(3)) else it
+                },
+                player = st.player.copy(
+                    gold = if (st.player.creativeMode) st.player.gold else st.player.gold - cost
+                ),
+                toastMessage = "${palace.palaceName} Seviye ${cur.controlLevel + 1} yönetime yükseltildi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun setCountryTaxRate(cityId: String, taxRatePct: Int) {
+        val s = liveRenderState
+        if (s.governedCountries.none { it.cityId == cityId }) return
+        val clamped = when {
+            taxRatePct <= 10 -> 10
+            taxRatePct <= 15 -> 15
+            else -> 25
+        }
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(
+                governedCountries = st.governedCountries.map {
+                    if (it.cityId == cityId) it.copy(taxRatePct = clamped) else it
+                },
+                toastMessage = "Ülke vergi oranı %$clamped olarak güncellendi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun collectTreasuryGold() {
+        val s = liveRenderState
+        val amt = s.player.treasuryGold
+        if (amt <= 0) {
+            showToast("Devlet hazinesinde henüz birikmiş vergi yok. Önce bir sarayı ele geçir!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(
+                    gold = st.player.gold + amt,
+                    treasuryGold = 0
+                ),
+                toastMessage = "DEVLET HAZİNESİ ÇEKİLDİ! +$amt Altın kasana eklendi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun enactPresidentialDecree(decree: PresidentialDecree) {
+        val s = liveRenderState
+        val isImmunity = decree == PresidentialDecree.IMMUNITY_SHIELD
+        if (decree in s.activeDecrees && !isImmunity) {
+            showToast("${decree.title} zaten yürürlükte!")
+            return
+        }
+        if (s.player.gold < decree.costGold && !s.player.creativeMode) {
+            showToast("${decree.title} için ${decree.costGold} Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val fee = if (st.player.creativeMode) 0 else decree.costGold
+            val clearedPlayer = if (isImmunity) {
+                st.player.copy(
+                    gold = (st.player.gold - fee).coerceAtLeast(0),
+                    wantedLevel = 0,
+                    taxDue = 0,
+                    taxOverdueDays = 0,
+                    policeFineDue = 0
+                )
+            } else {
+                st.player.copy(
+                    gold = (st.player.gold - fee).coerceAtLeast(0)
+                )
+            }
+            st.copy(
+                activeDecrees = st.activeDecrees + decree,
+                activePolice = if (isImmunity) null else st.activePolice,
+                player = clearedPlayer,
+                toastMessage = "KARARNAME İMZALANDI: ${decree.title}!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun startWeddingRaid(raidId: String) {
+        val s = liveRenderState
+        val def = CosmicAndNationCatalog.weddingRaids.firstOrNull { it.id == raidId } ?: return
+        if (s.player.level < def.minLevel && !s.player.creativeMode) {
+            showToast("${def.title} için Seviye ${def.minLevel} gerekiyor!")
+            return
+        }
+        soundEngine.playThiefAlarm()
+        particles.spawnBurst3D(-61.5f, 1.8f, -226f, 22, def.accentColor, kind = 4)
+        mutateState { st ->
+            st.copy(
+                activeWeddingRaid = ActiveWeddingRaidState(
+                    raidId = def.id,
+                    title = def.title,
+                    hostName = def.hostName,
+                    currentPhaseIndex = 0,
+                    totalPhases = def.phases.size,
+                    chestLootCollected = false,
+                    alertTimeLeftSec = 48f,
+                    accumulatedGold = 0
+                ),
+                toastMessage = "DÜĞÜN BASKINI BAŞLADI! ${def.title} — Takı sandığını kap!"
+            )
+        }
+    }
+
+    fun advanceWeddingRaidPhase() {
+        val s = liveRenderState
+        val active = s.activeWeddingRaid ?: return
+        val def = CosmicAndNationCatalog.weddingRaids.firstOrNull { it.id == active.raidId } ?: return
+        val nextIndex = active.currentPhaseIndex + 1
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(-61.5f, 2.0f, -226.8f, 20, def.accentColor, kind = 4)
+
+        if (nextIndex >= def.phases.size) {
+            val totalLoot = def.baseLootGold + active.accumulatedGold
+            val starGain = if (PresidentialDecree.IMMUNITY_SHIELD in s.activeDecrees) 0 else def.wantedStarsAdd
+            mutateState { st ->
+                val nextXp = st.player.xp + 75 + def.securityGuards * 12
+                st.copy(
+                    activeWeddingRaid = null,
+                    player = st.player.copy(
+                        gold = st.player.gold + totalLoot,
+                        xp = nextXp,
+                        level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                        reputation = st.player.reputation + 5,
+                        weddingsRaided = st.player.weddingsRaided + 1,
+                        wantedLevel = (st.player.wantedLevel + starGain).coerceIn(0, 5)
+                    ),
+                    toastMessage = "DÜĞÜN BASKINI TAMAMLANDI! ${def.hostName} düğününden +$totalLoot Altın!"
+                )
+            }
+            dirtySave = true
+        } else {
+            val stageBonus = (def.baseLootGold * 0.25f).roundToInt()
+            mutateState { st ->
+                st.copy(
+                    activeWeddingRaid = active.copy(
+                        currentPhaseIndex = nextIndex,
+                        alertTimeLeftSec = (active.alertTimeLeftSec + 12f).coerceAtMost(60f),
+                        accumulatedGold = active.accumulatedGold + stageBonus
+                    ),
+                    toastMessage = "AŞAMA ${nextIndex}/${def.phases.size} GEÇİLDİ! +$stageBonus Altın cep ganimeti!"
+                )
+            }
+        }
+    }
+
+    fun collectWeddingChestInWorld() {
+        val s = liveRenderState
+        val active = s.activeWeddingRaid
+        if (active == null) {
+            openPanel(ActivePanel.WEDDING_RAID)
+            return
+        }
+        if (active.chestLootCollected) {
+            openPanel(ActivePanel.WEDDING_RAID)
+            showToast("Takı sandığı zaten boşaltıldı! Baskını tamamla.")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(-61.5f, 1.4f, -226.8f, 24, Color(0xFFFFD54F), kind = 4)
+        mutateState { st ->
+            st.copy(
+                activeWeddingRaid = active.copy(
+                    chestLootCollected = true,
+                    accumulatedGold = active.accumulatedGold + 750
+                ),
+                toastMessage = "TAKI SANDIĞI KAPILDI! +750 Altın çeyrek altın ganimete eklendi!"
+            )
+        }
+    }
+
+    // ==================== 200 ÇEŞİT YEM MERKEZİ ====================
+
+    fun openFeedMarketPanel() {
+        openPanel(ActivePanel.FEED_MARKET)
+    }
+
+    fun selectActiveFeed(feedId: String) {
+        val feed = FeedCatalog.byId(feedId) ?: return
+        val s = liveRenderState
+        val count = s.feedStocks[feed.id] ?: 0
+        if (!feed.isFreeBasic && !s.player.creativeMode && count <= 0) {
+            showToast("${feed.name} stoğun 0 — önce satın al!")
+            return
+        }
+        soundEngine.playUiPop()
+        mutateState { st ->
+            val nextBird = if (feed.targetKind == null || feed.targetKind == CreatureKind.BIRD) feed.id else st.activeBirdFeedId
+            val nextFish = if (feed.targetKind == null || feed.targetKind == CreatureKind.FISH) feed.id else st.activeFishFeedId
+            st.copy(
+                activeBirdFeedId = nextBird,
+                activeFishFeedId = nextFish,
+                toastMessage = "Aktif yem seçildi: ${feed.name}"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyFeedPack(feedId: String) {
+        val feed = FeedCatalog.byId(feedId) ?: return
+        val s = liveRenderState
+        val cost = if (feed.isFreeBasic || s.player.creativeMode) 0 else feed.priceGold
+        if (s.player.gold < cost) {
+            showToast("${feed.name} paketi için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val updatedStocks = st.feedStocks.toMutableMap()
+            updatedStocks[feed.id] = (updatedStocks[feed.id] ?: 0) + feed.packSize
+            val nextMillet = if (feed.id == "bird_golden_millet") st.player.milletCount + feed.packSize else st.player.milletCount
+            val nextBird = if (feed.targetKind == null || feed.targetKind == CreatureKind.BIRD) feed.id else st.activeBirdFeedId
+            val nextFish = if (feed.targetKind == null || feed.targetKind == CreatureKind.FISH) feed.id else st.activeFishFeedId
+            st.copy(
+                player = st.player.copy(
+                    gold = (st.player.gold - cost).coerceAtLeast(0),
+                    milletCount = nextMillet,
+                    xp = st.player.xp + 6
+                ),
+                feedStocks = updatedStocks,
+                activeBirdFeedId = nextBird,
+                activeFishFeedId = nextFish,
+                discoveredFeedIds = st.discoveredFeedIds + feed.id,
+                toastMessage = "+${feed.packSize} porsiyon ${feed.name} alındı ve seçildi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyFeedCategoryBox(category: FeedCategory) {
+        val s = liveRenderState
+        val pool = FeedCatalog.allFeeds.filter { it.category == category && !it.isFreeBasic }
+        if (pool.isEmpty()) return
+        val undiscovered = pool.filter { it.id !in s.discoveredFeedIds }
+        val picks = (if (undiscovered.isNotEmpty()) undiscovered else pool).shuffled().take(8)
+        val rawPrice = picks.sumOf { (it.priceGold * 0.45f).roundToInt() }.coerceAtLeast(120)
+        val boxCost = if (s.player.creativeMode) 0 else (rawPrice * 0.80f).roundToInt()
+        if (s.player.gold < boxCost) {
+            showToast("${category.title} Keşif Sandığı için $boxCost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val updatedStocks = st.feedStocks.toMutableMap()
+            var addedMillet = 0
+            picks.forEach { f ->
+                updatedStocks[f.id] = (updatedStocks[f.id] ?: 0) + 4
+                if (f.id == "bird_golden_millet") addedMillet += 4
+            }
+            st.copy(
+                player = st.player.copy(
+                    gold = (st.player.gold - boxCost).coerceAtLeast(0),
+                    milletCount = st.player.milletCount + addedMillet,
+                    xp = st.player.xp + 28
+                ),
+                feedStocks = updatedStocks,
+                discoveredFeedIds = st.discoveredFeedIds + picks.map { it.id },
+                toastMessage = "${category.shortLabel} Sandığı açıldı! ${picks.size} farklı yeme +4 porsiyon eklendi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun refillBasicFeedsFree() {
+        soundEngine.playUiPop()
+        mutateState { st ->
+            val updated = st.feedStocks.toMutableMap()
+            updated[FeedCatalog.DEFAULT_BIRD_FEED_ID] = maxOf(updated[FeedCatalog.DEFAULT_BIRD_FEED_ID] ?: 0, 25)
+            updated[FeedCatalog.DEFAULT_FISH_FEED_ID] = maxOf(updated[FeedCatalog.DEFAULT_FISH_FEED_ID] ?: 0, 25)
+            st.copy(
+                feedStocks = updated,
+                toastMessage = "Standart kuş ve balık yemleri ücretsiz tazelendi!"
+            )
+        }
+        dirtySave = true
+    }
+
     fun checkForAppUpdate(manual: Boolean = true) {
         val currentStatus = _updateState.value.status
         if (currentStatus == AppUpdateStatus.DOWNLOADING || currentStatus == AppUpdateStatus.CHECKING) {
@@ -6478,8 +7866,701 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         _updateState.value = cur.copy(visible = false)
     }
 
+    // ==================== İMPARATORLUK, TERARYUM, MODİFİYE, VİLLA & MİNİ OYUNLAR ====================
+
+    private val moonCrystalCooldowns = FloatArray(4)
+    private val chestCooldowns = FloatArray(4)
+
+    fun buyCompanion(companionId: String) {
+        val comp = EmpireAndAdventureCatalog.companionById(companionId) ?: return
+        val s = liveRenderState
+        if (comp.id in s.ownedCompanions) {
+            selectCompanion(comp.id)
+            return
+        }
+        if (s.player.level < comp.unlockLevel && !s.player.creativeMode) {
+            showToast("${comp.name} için Seviye ${comp.unlockLevel} gerekiyor!")
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else comp.priceGold
+        if (s.player.gold < cost) {
+            showToast("${comp.name} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(s.playerX, s.playerY, s.playerZ - 1.2f, 18, comp.glowColor, kind = 4)
+        mutateState { st ->
+            val nextXp = st.player.xp + 40
+            st.copy(
+                ownedCompanions = st.ownedCompanions + comp.id,
+                activeCompanionId = comp.id,
+                activeCompanion = comp,
+                player = st.player.copy(
+                    gold = st.player.gold - cost,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level)
+                ),
+                toastMessage = "3D YOLDAŞ AÇILDI: ${comp.name}! Omzunun yanında uçuyor ve eser topluyor!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun selectCompanion(companionId: String) {
+        val s = liveRenderState
+        if (companionId.isBlank()) {
+            mutateState { it.copy(activeCompanionId = "", activeCompanion = null, toastMessage = "Yoldaş dinlenmeye çekildi.") }
+            dirtySave = true
+            return
+        }
+        if (companionId !in s.ownedCompanions && !s.player.creativeMode) {
+            showToast("Önce bu yoldaşı açmalısın!")
+            return
+        }
+        val comp = EmpireAndAdventureCatalog.companionById(companionId) ?: return
+        soundEngine.playUiPop()
+        mutateState {
+            it.copy(
+                activeCompanionId = comp.id,
+                activeCompanion = comp,
+                toastMessage = "Aktif 3D Yoldaş: ${comp.name} (+%${comp.luckBonusPct} şans)"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyReptile(speciesId: String, morphId: String) {
+        val sp = EmpireAndAdventureCatalog.reptileById(speciesId)
+        val morph = EmpireAndAdventureCatalog.reptileMorphById(morphId)
+        val comboId = "${sp.id}:$morphId"
+        val s = liveRenderState
+        if (comboId in s.ownedReptiles) {
+            showToast("${morph.name} ${sp.name} teraryum koleksiyonunda zaten var!")
+            return
+        }
+        if (s.player.level < sp.unlockLevel && !s.player.creativeMode) {
+            showToast("${sp.name} için Seviye ${sp.unlockLevel} gerekiyor!")
+            return
+        }
+        val price = if (s.player.creativeMode) 0 else (sp.basePrice * morph.rarityMultiplier).roundToInt()
+        if (s.player.gold < price) {
+            showToast("${sp.name} (${morph.name}) için $price Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val nextXp = st.player.xp + 28
+            st.copy(
+                ownedReptiles = st.ownedReptiles + comboId,
+                player = st.player.copy(
+                    gold = st.player.gold - price,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 1
+                ),
+                toastMessage = "Teraryum Koleksiyonuna Eklendi: ${morph.name} ${sp.name} (${st.ownedReptiles.size + 1}/576)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyTuningPart(partId: String) {
+        val part = EmpireAndAdventureCatalog.tuningPartById(partId) ?: return
+        val s = liveRenderState
+        if (part.id in s.ownedTuningParts) {
+            showToast("${part.title} zaten takılı!")
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else part.costGold
+        if (s.player.gold < cost) {
+            showToast("${part.title} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val nextXp = st.player.xp + 30
+            st.copy(
+                ownedTuningParts = st.ownedTuningParts + part.id,
+                player = st.player.copy(
+                    gold = st.player.gold - cost,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level)
+                ),
+                toastMessage = "GARAJ MODİFİYESİ TAKILDI: ${part.title}!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun selectNeonColor(neonId: String) {
+        val neon = EmpireAndAdventureCatalog.neonById(neonId)
+        val s = liveRenderState
+        val cost = if (s.player.creativeMode || neon.id == s.activeNeonColorId) 0 else neon.costGold
+        if (s.player.gold < cost) {
+            showToast("${neon.title} alt neon ışığı için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(
+                activeNeonColorId = neon.id,
+                player = st.player.copy(gold = st.player.gold - cost),
+                toastMessage = if (neon.id == "none") "Alt neon ışığı kapatıldı." else "3D Araç Alt Neon Rengi: ${neon.title}!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun setCustomPlate(plate: String) {
+        val cleaned = plate.trim().uppercase().take(10).ifBlank { "TR-01" }
+        soundEngine.playUiPop()
+        mutateState { it.copy(customPlateText = cleaned, toastMessage = "Özel Araç Plakası Güncellendi: [$cleaned]") }
+        dirtySave = true
+    }
+
+    fun buyGadget(gadget: TacticalGadgetType) {
+        val s = liveRenderState
+        if (gadget.name in s.ownedGadgets) {
+            showToast("${gadget.title} zaten envanterinde!")
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else gadget.priceGold
+        if (s.player.gold < cost) {
+            showToast("${gadget.title} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                ownedGadgets = st.ownedGadgets + gadget.name,
+                jetpackEnabled = st.jetpackEnabled || gadget == TacticalGadgetType.JETPACK,
+                player = st.player.copy(gold = st.player.gold - cost, xp = st.player.xp + 35),
+                toastMessage = "TAKTİK EKİPMAN AÇILDI: ${gadget.title}!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun toggleJetpack() {
+        val s = liveRenderState
+        if (!s.jetpackEnabled && TacticalGadgetType.JETPACK.name !in s.ownedGadgets && !s.player.creativeMode) {
+            openPanel(ActivePanel.GARAGE_TUNING)
+            showToast("Önce Modifiye & Ekipman atölyesinden Kozmik Jetpack'i açmalısın!")
+            return
+        }
+        if (s.player.activeVehicle != VehicleType.NONE) {
+            showToast("Jetpack'i açmak için önce araçtan in!")
+            return
+        }
+        soundEngine.playUiPop()
+        mutateState { st ->
+            val nextActive = !st.jetpackActive
+            st.copy(
+                jetpackEnabled = true,
+                jetpackActive = nextActive,
+                toastMessage = if (nextActive) "KOZMİK JETPACK AKTİF! Gökyüzünde süzülüyorsun!" else "Jetpack iniş moduna geçti."
+            )
+        }
+    }
+
+    fun useNetLauncher() {
+        val s = liveRenderState
+        if (TacticalGadgetType.NET_LAUNCHER.name !in s.ownedGadgets && !s.player.creativeMode) {
+            showToast("Önce Elektrikli Ağ Fırlatıcı satın al!")
+            return
+        }
+        val cd = s.gadgetCooldowns[TacticalGadgetType.NET_LAUNCHER.name] ?: 0f
+        if (cd > 0f) {
+            showToast("Ağ Fırlatıcı şarj oluyor (${cd.roundToInt()}sn)!")
+            return
+        }
+        val thief = s.activeThief
+        if (thief == null) {
+            showToast("Görüş alanında yakalanacak aktif hırsız yok!")
+            return
+        }
+        val dist = hypot(thief.worldX - s.playerX, thief.worldZ - s.playerZ)
+        if (dist > 18f) {
+            showToast("Hırsız çok uzakta (${dist.roundToInt()}m • menzil 18m)!")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(thief.worldX, 1.3f, thief.worldZ, 18, Color(0xFFFFB300), kind = 4)
+        thiefCooldownSec = 105f
+        val reward = thief.stolenGold + 190
+        mutateState { st ->
+            val rescued = st.stolenCreatureStash
+            val restoredCreatures = if (rescued != null && st.creatures.none { it.id == rescued.id }) {
+                st.creatures + rescued.copy(posX = 0.5f, posY = 0.5f)
+            } else st.creatures
+            st.copy(
+                activeThief = null,
+                stolenCreatureStash = null,
+                creatures = restoredCreatures,
+                gadgetCooldowns = st.gadgetCooldowns + (TacticalGadgetType.NET_LAUNCHER.name to TacticalGadgetType.NET_LAUNCHER.cooldownSec),
+                player = st.player.copy(
+                    gold = st.player.gold + reward,
+                    reputation = st.player.reputation + 6,
+                    xp = st.player.xp + 55,
+                    thievesCaught = st.player.thievesCaught + 1
+                ),
+                toastMessage = "ELEKTRİKLİ AĞ İSABETİ! ${thief.name} ${dist.roundToInt()}m uzaktan yakalandı (+$reward Altın)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun useSmokeBomb() {
+        val s = liveRenderState
+        if (TacticalGadgetType.SMOKE_BOMB.name !in s.ownedGadgets && !s.player.creativeMode) {
+            showToast("Önce Taktik Sis Bombası satın al!")
+            return
+        }
+        val cd = s.gadgetCooldowns[TacticalGadgetType.SMOKE_BOMB.name] ?: 0f
+        if (cd > 0f) {
+            showToast("Sis bombası hazırlanıyor (${cd.roundToInt()}sn)!")
+            return
+        }
+        soundEngine.playUiPop()
+        particles.spawnBurst3D(s.playerX, s.playerY, s.playerZ, 26, Color(0xFFCE93D8), kind = 0)
+        mutateState { st ->
+            val nextWanted = (st.player.wantedLevel - 1).coerceAtLeast(0)
+            val pausedRaid = st.activeWeddingRaid?.copy(alertTimeLeftSec = (st.activeWeddingRaid.alertTimeLeftSec + 14f).coerceAtMost(60f))
+            st.copy(
+                activePolice = null,
+                activeWeddingRaid = pausedRaid,
+                gadgetCooldowns = st.gadgetCooldowns + (TacticalGadgetType.SMOKE_BOMB.name to TacticalGadgetType.SMOKE_BOMB.cooldownSec),
+                player = st.player.copy(wantedLevel = nextWanted),
+                toastMessage = "SİS BOMBASI ATILDI! Korumalar şaşırdı, aranma seviyesi: $nextWanted⭐"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun useTreasureSonar() {
+        val s = liveRenderState
+        if (TacticalGadgetType.TREASURE_SONAR.name !in s.ownedGadgets && !s.player.creativeMode) {
+            showToast("Önce Hazine Sonarı satın al!")
+            return
+        }
+        val cd = s.gadgetCooldowns[TacticalGadgetType.TREASURE_SONAR.name] ?: 0f
+        if (cd > 0f) {
+            showToast("Sonar taraması soğuyor (${cd.roundToInt()}sn)!")
+            return
+        }
+        soundEngine.playUiPop()
+        val curCity = s.player.currentCityId
+        val nearestRelic = MegaContentCatalog.worldRelics
+            .filter { it.cityId == curCity && it.id !in s.collectedRelics }
+            .minByOrNull { hypot(it.worldX - s.playerX, it.worldZ - s.playerZ) }
+        val (wx, wz, label) = if (nearestRelic != null) {
+            Triple(nearestRelic.worldX, nearestRelic.worldZ, "Sonar: ${nearestRelic.title}")
+        } else {
+            Triple(85f, 195f, "Sonar: Korsan Hazine Adası")
+        }
+        val distM = hypot(wx - s.playerX, wz - s.playerZ).roundToInt()
+        mutateState {
+            it.copy(
+                mapWaypointX = wx,
+                mapWaypointZ = wz,
+                mapWaypointLabel = label,
+                gadgetCooldowns = it.gadgetCooldowns + (TacticalGadgetType.TREASURE_SONAR.name to TacticalGadgetType.TREASURE_SONAR.cooldownSec),
+                toastMessage = "SONAR TESPİTİ: $label ($distM m) haritaya işaretlendi!"
+            )
+        }
+    }
+
+    fun buyLuxuryVilla() {
+        val s = liveRenderState
+        if (s.villaOwned) {
+            showToast("Boğaziçi Lüks Malikanesi zaten senin!")
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else 2800
+        if (s.player.gold < cost) {
+            showToast("Boğaziçi Lüks Villa tapusu için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(-72f, 2.5f, 24f, 24, Color(0xFF26D07C), kind = 4)
+        mutateState { st ->
+            val nextXp = st.player.xp + 120
+            st.copy(
+                villaOwned = true,
+                player = st.player.copy(
+                    gold = st.player.gold - cost,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 10
+                ),
+                toastMessage = "TEBRİKLER! Boğaziçi Lüks Malikanesi artık senin! (-72, 28)"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun buyVillaUpgrade(upgradeId: String) {
+        val upg = EmpireAndAdventureCatalog.villaUpgrades.firstOrNull { it.id == upgradeId } ?: return
+        val s = liveRenderState
+        if (!s.villaOwned) {
+            showToast("Önce Boğaziçi Lüks Malikanesi tapusunu almalısın!")
+            return
+        }
+        if (upg.id in s.ownedVillaUpgrades) {
+            showToast("${upg.title} villanda zaten kurulu!")
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else upg.costGold
+        if (s.player.gold < cost) {
+            showToast("${upg.title} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(-72f, 3.0f, 28f, 20, upg.accentColor, kind = 4)
+        mutateState { st ->
+            val nextXp = st.player.xp + 65
+            st.copy(
+                ownedVillaUpgrades = st.ownedVillaUpgrades + upg.id,
+                player = st.player.copy(
+                    gold = st.player.gold - cost,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + upg.prestigeBonus
+                ),
+                toastMessage = "VİLLA YÜKSELTMESİ KURULDU: ${upg.title} (+${upg.passiveGoldPerMin} Altın/dk)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun upgradeAquaZooTickets() {
+        val s = liveRenderState
+        val curLvl = s.zooTicketsLevel
+        if (curLvl >= 10) {
+            showToast("Aqua Zoo gişesi maksimum Seviye 10!")
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else curLvl * 620
+        if (s.player.gold < cost) {
+            showToast("Aqua Zoo Seviye ${curLvl + 1} için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                zooTicketsLevel = curLvl + 1,
+                player = st.player.copy(
+                    gold = st.player.gold - cost,
+                    xp = st.player.xp + 55,
+                    reputation = st.player.reputation + 5
+                ),
+                toastMessage = "AQUA ZOO BÜYÜDÜ: Seviye ${curLvl + 1}! Bilet geliri arttı!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun claimZooTicketBank() {
+        val s = liveRenderState
+        val bank = s.zooTicketBankGold
+        if (bank <= 0) {
+            showToast("Gişe kasası henüz boş — turistler gezdikçe dolacak!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                zooTicketBankGold = 0,
+                player = st.player.copy(gold = st.player.gold + bank, xp = st.player.xp + 15),
+                toastMessage = "Aqua Zoo bilet gişesinden +$bank Altın tahsil edildi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun harvestMoonCrystal(crystalIndex: Int) {
+        val idx = crystalIndex.coerceIn(0, 3)
+        if (moonCrystalCooldowns[idx] > 0f) {
+            showToast("Ay Kristali yeniden oluşuyor (${moonCrystalCooldowns[idx].roundToInt()}sn)!")
+            return
+        }
+        val s = liveRenderState
+        val cx = if (idx % 2 == 0) 178f + idx * 7f else 208f + idx * 2.5f
+        val cz = 68f + idx * 9f
+        moonCrystalCooldowns[idx] = 16f
+        val crystalGain = if (s.activeCompanionId == "comp_lunar_falcon") 2 else 1
+        val goldGain = 145 + idx * 25 + (if (s.activeCompanionId == "comp_lunar_falcon") 70 else 0)
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(cx, 1.4f, cz, 22, Color(0xFF00E5FF), kind = 4)
+        mutateState { st ->
+            val nextXp = st.player.xp + 30
+            st.copy(
+                moonCrystals = st.moonCrystals + crystalGain,
+                player = st.player.copy(
+                    gold = st.player.gold + goldGain,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level)
+                ),
+                toastMessage = "AY KRİSTALİ TOPLANDI! +$crystalGain Kristal ve +$goldGain Altın!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun digTreasureChest(chestIndex: Int) {
+        val idx = chestIndex.coerceIn(0, 3)
+        if (chestCooldowns[idx] > 0f) {
+            showToast("Bu noktadaki hazine sandığı yeni doluyor (${chestCooldowns[idx].roundToInt()}sn)!")
+            return
+        }
+        val s = liveRenderState
+        chestCooldowns[idx] = 22f
+        val pirateMul = when {
+            s.activeCompanionId == "comp_pirate_macaw" || s.player.activeVehicle == VehicleType.PIRATE_GALLEON -> 1.35f
+            else -> 1.0f
+        }
+        val goldGain = ((380 + idx * 95) * pirateMul).roundToInt()
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(CHEST_COORDS_X[idx], 1.2f, CHEST_COORDS_Z[idx], 26, Color(0xFFFFD54F), kind = 4)
+        mutateState { st ->
+            val nextXp = st.player.xp + 42
+            st.copy(
+                treasureChestsOpened = st.treasureChestsOpened + 1,
+                player = st.player.copy(
+                    gold = st.player.gold + goldGain,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 2
+                ),
+                toastMessage = "KORSAN HAZİNE SANDIĞI AÇILDI! +$goldGain Altın ganimet!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun updateEmpireIdentity(name: String, flagId: String, currencyName: String) {
+        val cleanName = name.trim().take(28).ifBlank { "Altın Kanat İmparatorluğu" }
+        val cleanCurr = currencyName.trim().take(12).ifBlank { "Altın" }
+        val validFlag = EmpireAndAdventureCatalog.flagById(flagId).id
+        soundEngine.playUiPop()
+        mutateState {
+            it.copy(
+                empireName = cleanName,
+                empireFlagId = validFlag,
+                empireCurrencyName = cleanCurr,
+                toastMessage = "İmparatorluk Kimliği Güncellendi: $cleanName ($cleanCurr)!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun placeEmpireBillboard(slotId: String) {
+        val slot = EmpireAndAdventureCatalog.billboardSlots.firstOrNull { it.slotId == slotId } ?: return
+        val s = liveRenderState
+        if (slot.slotId in s.ownedBillboards) {
+            setMapWaypoint(slot.worldX, slot.worldZ, slot.label)
+            return
+        }
+        val cost = if (s.player.creativeMode) 0 else 420
+        if (s.player.gold < cost) {
+            showToast("${slot.label} kurulumu için $cost Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(slot.worldX, 4.8f, slot.worldZ, 18, Color(0xFFFFD54F), kind = 4)
+        mutateState { st ->
+            st.copy(
+                ownedBillboards = st.ownedBillboards + slot.slotId,
+                player = st.player.copy(
+                    gold = st.player.gold - cost,
+                    reputation = st.player.reputation + 3,
+                    xp = st.player.xp + 30
+                ),
+                toastMessage = "3D İMPARATORLUK TABELASI DİKİLDİ: ${slot.label}!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun serveVipCelebrity(vipId: String) {
+        val vip = EmpireAndAdventureCatalog.vipCelebrities.firstOrNull { it.id == vipId } ?: return
+        val s = liveRenderState
+        val match = s.creatures.firstOrNull { it.kind == vip.requestedKind && it.speciesId == vip.requestedSpeciesId }
+        if (match == null) {
+            val spName = if (vip.requestedKind == CreatureKind.BIRD) {
+                SpeciesCatalog.birdById(vip.requestedSpeciesId).name
+            } else {
+                SpeciesCatalog.fishById(vip.requestedSpeciesId).name
+            }
+            showToast("${vip.name} için dükkanında 1 adet '$spName' bulunmalı!")
+            return
+        }
+        val baseVal = if (match.kind == CreatureKind.BIRD) {
+            SpeciesCatalog.birdById(match.speciesId).basePrice * SpeciesCatalog.morphById(match.morphOrVariantId).rarityMultiplier
+        } else {
+            SpeciesCatalog.fishById(match.speciesId).basePrice * SpeciesCatalog.variantById(match.morphOrVariantId).rarityMultiplier
+        }
+        val vipPay = (baseVal * vip.tipMultiplier * (0.85f + s.shopRating * 0.08f)).roundToInt().coerceAtLeast(180)
+        soundEngine.playCoinChime()
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.creatureDao.deleteById(match.id)
+        }
+        mutateState { st ->
+            val nextXp = st.player.xp + 65
+            st.copy(
+                creatures = st.creatures.filterNot { it.id == match.id },
+                player = st.player.copy(
+                    gold = st.player.gold + vipPay,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + vip.bonusRep
+                ),
+                toastMessage = "VIP TESLİMAT (${vip.name}): '${match.name}' satıldı! +$vipPay Altın & +${vip.bonusRep} İtibar!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun claimStoryMissionReward() {
+        val s = liveRenderState
+        val missions = EmpireAndAdventureCatalog.storyMissions
+        if (s.storyMissionIndex >= missions.size) {
+            showToast("Tüm hikaye bölümlerini tamamladın!")
+            return
+        }
+        val mission = missions[s.storyMissionIndex]
+        val prog = computeStoryProgressFor(
+            missionIndex = s.storyMissionIndex,
+            creatures = s.creatures,
+            discoveredFeedCount = (s.discoveredFeedIds.size - 2).coerceAtLeast(0),
+            cityDeliveries = s.player.cityDeliveriesDone,
+            thievesCaught = s.player.thievesCaught,
+            activeCompanionId = s.activeCompanionId,
+            treasureChestsOpened = s.treasureChestsOpened,
+            zooTicketsLevel = s.zooTicketsLevel,
+            villaOwned = s.villaOwned,
+            villaUpgradesCount = s.ownedVillaUpgrades.size,
+            weddingsRaided = s.player.weddingsRaided,
+            moonCrystals = s.moonCrystals,
+            governedCount = s.governedCountries.size,
+            relicsCount = s.collectedRelics.size
+        )
+        if (prog < mission.targetGoal && !s.player.creativeMode) {
+            showToast("Görev henüz bitmedi ($prog / ${mission.targetGoal}): ${mission.objectiveHint}")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val nextIdx = (st.storyMissionIndex + 1).coerceAtMost(missions.lastIndex)
+            val nextXp = st.player.xp + mission.rewardXp
+            st.copy(
+                storyMissionIndex = nextIdx,
+                storyProgress = 0,
+                moonCrystals = st.moonCrystals + mission.rewardMoonCrystals,
+                player = st.player.copy(
+                    gold = st.player.gold + mission.rewardGold,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + 5
+                ),
+                toastMessage = "HİKAYE GÖREVİ TAMAM: ${mission.title}! +${mission.rewardGold} Altın & +${mission.rewardMoonCrystals} Ay Kristali!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun submitAquascapeContest(themeId: String, chosenPlantId: String, chosenSubstrate: String) {
+        val theme = EmpireAndAdventureCatalog.aquascapeThemes.firstOrNull { it.id == themeId } ?: return
+        var score = 55
+        if (chosenPlantId == theme.idealPlantId) score += 25
+        if (chosenSubstrate == theme.idealSubstrate) score += 20
+        val reward = ((theme.rewardGold * score) / 100f).roundToInt()
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val nextXp = st.player.xp + score / 2
+            st.copy(
+                lastAquascapeScore = score,
+                player = st.player.copy(
+                    gold = st.player.gold + reward,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + if (score >= 90) 3 else 1
+                ),
+                toastMessage = "AKVARYUM PEYZAJ JÜRİSİ: $score/100 Puan! +$reward Altın ödül!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun completeParrotRhythmDuel(trackId: String, accuracyPct: Int) {
+        val track = EmpireAndAdventureCatalog.parrotRhythmTracks.firstOrNull { it.id == trackId } ?: return
+        val acc = accuracyPct.coerceIn(0, 100)
+        val reward = ((track.entryRewardGold * (40 + acc)) / 100f).roundToInt()
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            val nextXp = st.player.xp + 25 + acc / 4
+            st.copy(
+                lastRhythmScore = acc,
+                player = st.player.copy(
+                    gold = st.player.gold + reward,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    reputation = st.player.reputation + if (acc >= 85) 2 else 1
+                ),
+                toastMessage = "PAPAĞAN RİTİM DÜELLOSU (%$acc Uyum): +$reward Altın kazandın!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun startCoopSharedChallenge(isRace: Boolean) {
+        if (isRace) {
+            val firstGround = WorldActivitiesCatalog.raceCourses.firstOrNull { !it.requiresAircraft }
+            if (firstGround != null) {
+                startRace(firstGround.id)
+            } else {
+                openPanel(ActivePanel.NONE)
+            }
+        } else {
+            jumpToZone(WorldZone.WEDDING_GARDEN)
+            startWeddingRaid(CosmicAndNationCatalog.weddingRaids.first().id)
+        }
+    }
+
+    private fun computeStoryProgressFor(
+        missionIndex: Int,
+        creatures: List<CreatureEntity>,
+        discoveredFeedCount: Int,
+        cityDeliveries: Int,
+        thievesCaught: Int,
+        activeCompanionId: String,
+        treasureChestsOpened: Int,
+        zooTicketsLevel: Int,
+        villaOwned: Boolean,
+        villaUpgradesCount: Int,
+        weddingsRaided: Int,
+        moonCrystals: Int,
+        governedCount: Int,
+        relicsCount: Int
+    ): Int = when (missionIndex) {
+        0 -> creatures.count { it.health >= 60f }
+        1 -> discoveredFeedCount
+        2 -> cityDeliveries
+        3 -> thievesCaught
+        4 -> if (activeCompanionId.isNotBlank()) 1 else 0
+        5 -> treasureChestsOpened
+        6 -> zooTicketsLevel
+        7 -> if (villaOwned && villaUpgradesCount > 0) 1 else 0
+        8 -> weddingsRaided
+        9 -> moonCrystals
+        10 -> governedCount
+        else -> relicsCount
+    }
+
     companion object {
-        private val FOUR_WHEEL_STYLES = setOf("SEDAN", "SUV", "SPORT", "SUPERCAR", "PICKUP", "VAN", "TRUCK")
+        private val CHEST_COORDS_X = floatArrayOf(78f, 89f, 99f, 75f)
+        private val CHEST_COORDS_Z = floatArrayOf(188f, 200f, 195f, 203f)
+        private val FOUR_WHEEL_STYLES = setOf("SEDAN", "SUV", "SPORT", "SUPERCAR", "PICKUP", "VAN", "TRUCK", "LIMO")
         private val THIEF_COATS = listOf("Siyah Mont", "Kırmızı Ceket", "Lacivert Parka", "Yeşil Kapüşonlu")
         private val THIEF_ACCESSORIES = listOf("Siyah Göz Maskesi", "Bere Şapka", "Güneş Gözlüğü", "Sırt Çantası")
         private val THIEF_ESCAPES = listOf(
@@ -6686,6 +8767,18 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
         fun isLandmarkOrBranchBlocked(x: Float, z: Float, cityId: String): Boolean {
             // Bank Vault Stone Building (-32.0, -2.2)
             if (x in -35.2f..-28.8f && z in -4.1f..0.4f) return true
+            // Capitol / White House Palace Complex (X: 58..106, Z: -184..-140)
+            if (x in 61.6f..102.4f && z in -180.4f..-157.8f) return true
+            if ((x in 58.3f..62.2f || x in 101.8f..105.7f) && z in -176.2f..-161.8f) return true
+            if (x in 78.6f..85.4f && z in -150.4f..-143.6f) return true
+            // Altin Kir Dugunu & Iso Wedding Venue (X: -85..-38, Z: -244..-202, gate open at X: -65..-58)
+            if (z in -203.2f..-201.6f && (x in -85.2f..-65.2f || x in -57.8f..-37.8f)) return true
+            if (x in -85.2f..-37.8f && z in -244.4f..-242.6f) return true
+            if ((x in -85.4f..-84.0f || x in -39.0f..-37.6f) && z in -244.2f..-201.8f) return true
+            if (x in -81.4f..-70.6f && z in -228.4f..-215.6f) return true
+            if (x in -52.5f..-48.5f && z in -225.8f..-222.2f) return true
+            // Galactic Spaceport Stargate Pylon Bases (130..131.6 and 138.4..140, Z: 23.8..26.2)
+            if ((x in 130.0f..131.6f || x in 138.4f..140.0f) && z in 23.8f..26.2f) return true
             // Physically Walk-In Chain Market branches: open doorway & walkable interior, solid walls & interior counter
             for (br in CityAndChainCatalog.chainBranches) {
                 if (br.cityId == cityId) {
@@ -6989,6 +9082,15 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
 
         private val TEA_GAZEBO_X = floatArrayOf(1f, 24f)
         private val TEA_GAZEBO_Z = floatArrayOf(11f, -1f)
+        private val BIKE_MOTO_ATV_STYLES = setOf("BIKE", "SCOOTER", "MOTO", "ATV")
+        private val BIKE_MOTO_STYLES = setOf("BIKE", "SCOOTER", "MOTO")
+        private val TOTAL_BUYABLE_VEHICLES = VehicleType.entries.count { it != VehicleType.NONE }
+        private val BIO_LIVE_PANELS = setOf(
+            ActivePanel.HABITAT_DETAIL,
+            ActivePanel.AQUA_CHEM,
+            ActivePanel.VET_CLINIC,
+            ActivePanel.STAFF_UPGRADES
+        )
 
         fun countUrgentCare(habitats: List<HabitatEntity>): Int {
             var count = 0

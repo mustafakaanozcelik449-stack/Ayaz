@@ -118,6 +118,196 @@ object CityAndChainCatalog {
             description = "VIP altın kafes ve nadir mutasyon koleksiyonerlerinin başkenti (+%90 gelir).",
             seaWorldX = 0f,
             seaWorldZ = 720f
+        ),
+        PlayableCityDef(
+            id = "WASHINGTON",
+            name = "Washington • Beyaz Saray",
+            countryLabel = "ABD (Başkent)",
+            climateLabel = "Anıtsal Başkent",
+            marketBonusPct = 105,
+            cargoBonusMultiplier = 2.05f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 0.96f,
+            skyTintG = 0.99f,
+            skyTintB = 1.08f,
+            groundTintR = 0.95f,
+            groundTintG = 1.02f,
+            groundTintB = 0.96f,
+            description = "Amerika'nın başkenti ve Beyaz Saray! Sarayı basıp ABD yönetimini ele al (+%105 gelir).",
+            seaWorldX = -680f,
+            seaWorldZ = 180f
+        ),
+        PlayableCityDef(
+            id = "PARIS",
+            name = "Paris • Şanzelize",
+            countryLabel = "Fransa",
+            climateLabel = "Romantik Bahar",
+            marketBonusPct = 48,
+            cargoBonusMultiplier = 1.48f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 1.02f,
+            skyTintG = 0.96f,
+            skyTintB = 1.06f,
+            groundTintR = 1.02f,
+            groundTintG = 0.99f,
+            groundTintB = 0.94f,
+            description = "Élysée Sarayı, lüks butikler ve nadir süs kuşları pazarı (+%48 gelir).",
+            seaWorldX = -460f,
+            seaWorldZ = 60f
+        ),
+        PlayableCityDef(
+            id = "LONDON",
+            name = "Londra • Thames",
+            countryLabel = "İngiltere",
+            climateLabel = "Kraliyet Sisli",
+            marketBonusPct = 52,
+            cargoBonusMultiplier = 1.52f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 0.90f,
+            skyTintG = 0.95f,
+            skyTintB = 1.04f,
+            groundTintR = 0.88f,
+            groundTintG = 0.98f,
+            groundTintB = 0.90f,
+            description = "Buckingham Sarayı, Gloster kanarya kulüpleri ve nehir ticareti (+%52 gelir).",
+            seaWorldX = -560f,
+            seaWorldZ = -80f
+        ),
+        PlayableCityDef(
+            id = "BERLIN",
+            name = "Berlin • Brandenburg",
+            countryLabel = "Almanya",
+            climateLabel = "Serin Kuzey",
+            marketBonusPct = 44,
+            cargoBonusMultiplier = 1.44f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 0.94f,
+            skyTintG = 0.98f,
+            skyTintB = 1.03f,
+            groundTintR = 0.94f,
+            groundTintG = 0.97f,
+            groundTintB = 0.94f,
+            description = "Akvaryum mühendisliği ve Şansölyelik Sarayı başkenti (+%44 gelir).",
+            seaWorldX = -260f,
+            seaWorldZ = -120f
+        ),
+        PlayableCityDef(
+            id = "ROME",
+            name = "Roma • İmparatorluk",
+            countryLabel = "İtalya",
+            climateLabel = "Altın Akdeniz",
+            marketBonusPct = 46,
+            cargoBonusMultiplier = 1.46f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 1.07f,
+            skyTintG = 1.01f,
+            skyTintB = 0.92f,
+            groundTintR = 1.08f,
+            groundTintG = 1.00f,
+            groundTintB = 0.88f,
+            description = "Quirinale Sarayı ve tarihi taş meydanlarda yüksek turistik ticaret (+%46).",
+            seaWorldX = -140f,
+            seaWorldZ = 160f
+        ),
+        PlayableCityDef(
+            id = "MOSCOW",
+            name = "Moskova • Kızıl Meydan",
+            countryLabel = "Rusya",
+            climateLabel = "Kuzey Kristali",
+            marketBonusPct = 62,
+            cargoBonusMultiplier = 1.62f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 0.92f,
+            skyTintG = 0.96f,
+            skyTintB = 1.12f,
+            groundTintR = 0.94f,
+            groundTintG = 0.96f,
+            groundTintB = 1.04f,
+            description = "Kremlin Sarayı ve nadir soğuk su koleksiyoncularının karargahı (+%62).",
+            seaWorldX = 480f,
+            seaWorldZ = -120f
+        ),
+        PlayableCityDef(
+            id = "CAIRO",
+            name = "Kahire • Nil & Piramit",
+            countryLabel = "Mısır",
+            climateLabel = "Antik Güneş",
+            marketBonusPct = 58,
+            cargoBonusMultiplier = 1.58f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 1.14f,
+            skyTintG = 1.02f,
+            skyTintB = 0.82f,
+            groundTintR = 1.18f,
+            groundTintG = 1.04f,
+            groundTintB = 0.74f,
+            description = "Nil kıyı sarayları, antik altın eserler ve egzotik kuş pazarı (+%58).",
+            seaWorldX = 240f,
+            seaWorldZ = 560f
+        ),
+        PlayableCityDef(
+            id = "RIO",
+            name = "Rio • Amazon Limanı",
+            countryLabel = "Brezilya",
+            climateLabel = "Karnaval Yağmuru",
+            marketBonusPct = 66,
+            cargoBonusMultiplier = 1.66f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 0.98f,
+            skyTintG = 1.07f,
+            skyTintB = 0.95f,
+            groundTintR = 0.92f,
+            groundTintG = 1.10f,
+            groundTintB = 0.88f,
+            description = "Ara papağanları ve Amazon Discus balıklarının anavatanı (+%66).",
+            seaWorldX = -480f,
+            seaWorldZ = 680f
+        ),
+        PlayableCityDef(
+            id = "SHANGHAI",
+            name = "Şanghay • Ejderha Körfezi",
+            countryLabel = "Çin",
+            climateLabel = "Neon Liman",
+            marketBonusPct = 74,
+            cargoBonusMultiplier = 1.74f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 1.04f,
+            skyTintG = 0.94f,
+            skyTintB = 1.06f,
+            groundTintR = 0.96f,
+            groundTintG = 0.98f,
+            groundTintB = 1.04f,
+            description = "Devasa gökdelenler, Altın Ejder Arowana borsası ve Uzak Doğu sarayı (+%74).",
+            seaWorldX = 680f,
+            seaWorldZ = 240f
+        ),
+        PlayableCityDef(
+            id = "SEOUL",
+            name = "Seul • Mavi Köşk",
+            countryLabel = "Güney Kore",
+            climateLabel = "Siber Bahar",
+            marketBonusPct = 70,
+            cargoBonusMultiplier = 1.70f,
+            arrivalX = 6.5f,
+            arrivalZ = 38.0f,
+            skyTintR = 0.95f,
+            skyTintG = 1.01f,
+            skyTintB = 1.12f,
+            groundTintR = 0.95f,
+            groundTintG = 1.00f,
+            groundTintB = 1.06f,
+            description = "Teknoloji üssü, Mavi Köşk ve yüksek hızlı VIP kargo merkezi (+%70).",
+            seaWorldX = 820f,
+            seaWorldZ = 80f
         )
     )
 
@@ -229,16 +419,143 @@ object CityAndChainCatalog {
             worldZ = -1.2f,
             accentHex = 0xFFD4AF37,
             description = "Küresel zincir imparatorluğunun zirvesindeki ultra lüks Dubai şubesi!"
+        ),
+        ChainBranchDef(
+            id = "branch_washington_capitol",
+            name = "Washington Beyaz Saray VIP Şubesi",
+            cityId = "WASHINGTON",
+            districtLabel = "Başkent Bulvarı (126, -1)",
+            purchasePrice = 10400,
+            baseGoldPerMin = 510,
+            worldX = 126.0f,
+            worldZ = -1.2f,
+            accentHex = 0xFF1565C0,
+            description = "Beyaz Saray protokolüne ve VIP konuklara nadir türler sağlayan ABD şubesi."
+        ),
+        ChainBranchDef(
+            id = "branch_paris_champs",
+            name = "Paris Champs-Élysées Butiği",
+            cityId = "PARIS",
+            districtLabel = "Paris Bulvarı (-22, -56)",
+            purchasePrice = 5200,
+            baseGoldPerMin = 235,
+            worldX = -22.0f,
+            worldZ = -56.0f,
+            accentHex = 0xFF8E24AA,
+            description = "Fransız modasına uygun tasarım kafes ve nadir mutasyon galerisi."
+        ),
+        ChainBranchDef(
+            id = "branch_london_thames",
+            name = "Londra Kraliyet Kuş Kulübü",
+            cityId = "LONDON",
+            districtLabel = "Thames Meydanı (14, -104)",
+            purchasePrice = 5600,
+            baseGoldPerMin = 250,
+            worldX = 14.0f,
+            worldZ = -104.0f,
+            accentHex = 0xFFC62828,
+            description = "İngiltere'nin köklü Gloster ve kanarya yetiştiricileri için lüks şube."
+        ),
+        ChainBranchDef(
+            id = "branch_berlin_tech",
+            name = "Berlin Pro-Akvaryum Merkezi",
+            cityId = "BERLIN",
+            districtLabel = "Berlin Lojistik (78, -56)",
+            purchasePrice = 4900,
+            baseGoldPerMin = 220,
+            worldX = 78.0f,
+            worldZ = -56.0f,
+            accentHex = 0xFF455A64,
+            description = "Yüksek teknoloji Alman filtre ve bitkili akvaryum merkezi."
+        ),
+        ChainBranchDef(
+            id = "branch_rome_imperial",
+            name = "Roma İmparatorluk Avlu Şubesi",
+            cityId = "ROME",
+            districtLabel = "Roma Merkez Parkı (-22, -56)",
+            purchasePrice = 5100,
+            baseGoldPerMin = 230,
+            worldX = -22.0f,
+            worldZ = -56.0f,
+            accentHex = 0xFFD84315,
+            description = "Tarihi kemerler arasında Akdeniz ötücü kuşları sunan zarif şube."
+        ),
+        ChainBranchDef(
+            id = "branch_moscow_kremlin",
+            name = "Moskova Kızıl Meydan Şubesi",
+            cityId = "MOSCOW",
+            districtLabel = "Moskova Doğu Bulvarı (126, -1)",
+            purchasePrice = 6900,
+            baseGoldPerMin = 315,
+            worldX = 126.0f,
+            worldZ = -1.2f,
+            accentHex = 0xFFB71C1C,
+            description = "Kremlin yakınında yüksek kârlı VIP koleksiyon şubesi."
+        ),
+        ChainBranchDef(
+            id = "branch_cairo_nile",
+            name = "Kahire Nil Altın Kuş Pazarı",
+            cityId = "CAIRO",
+            districtLabel = "Nil Bulvarı (78, -56)",
+            purchasePrice = 6400,
+            baseGoldPerMin = 290,
+            worldX = 78.0f,
+            worldZ = -56.0f,
+            accentHex = 0xFFF9A825,
+            description = "Piramit manzaralı antik altın ve tropikal kuş şubesi."
+        ),
+        ChainBranchDef(
+            id = "branch_rio_amazon",
+            name = "Rio Amazon Tropik Merkezi",
+            cityId = "RIO",
+            districtLabel = "Copacabana (126, -1)",
+            purchasePrice = 7100,
+            baseGoldPerMin = 330,
+            worldX = 126.0f,
+            worldZ = -1.2f,
+            accentHex = 0xFF2E7D32,
+            description = "Amazon Discus ve dev Ara papağanı ihracat şubesi."
+        ),
+        ChainBranchDef(
+            id = "branch_shanghai_dragon",
+            name = "Şanghay Ejderha Gökdelen Şubesi",
+            cityId = "SHANGHAI",
+            districtLabel = "Pudong Sahili (126, -1)",
+            purchasePrice = 8200,
+            baseGoldPerMin = 385,
+            worldX = 126.0f,
+            worldZ = -1.2f,
+            accentHex = 0xFFE53935,
+            description = "Altın Arowana ve dev Koi açık artırma galerisi."
+        ),
+        ChainBranchDef(
+            id = "branch_seoul_han",
+            name = "Seul Mavi Köşk Akua-Lab",
+            cityId = "SEOUL",
+            districtLabel = "Han Bulvarı (78, -56)",
+            purchasePrice = 7700,
+            baseGoldPerMin = 360,
+            worldX = 78.0f,
+            worldZ = -56.0f,
+            accentHex = 0xFF00ACC1,
+            description = "Yüksek hızlı neon akvaryum ve akıllı kafes şubesi."
         )
     )
 
     val branchInteriorThemes: List<String> = listOf("Klasik", "Deniz Mercanı", "Altın Saray", "Botanik")
 
+    private val cityByIdMap: Map<String, PlayableCityDef> by lazy { playableCities.associateBy { it.id } }
+    private val branchByIdMap: Map<String, ChainBranchDef> by lazy { chainBranches.associateBy { it.id } }
+    private val branchesByCityMap: Map<String, List<ChainBranchDef>> by lazy { chainBranches.groupBy { it.cityId } }
+
     fun cityById(id: String): PlayableCityDef =
-        playableCities.firstOrNull { it.id == id } ?: playableCities.first()
+        cityByIdMap[id] ?: playableCities.first()
 
     fun branchById(id: String): ChainBranchDef? =
-        chainBranches.firstOrNull { it.id == id }
+        branchByIdMap[id]
+
+    fun branchesForCity(cityId: String): List<ChainBranchDef> =
+        branchesByCityMap[cityId] ?: emptyList()
 
     fun branchGoldPerMinute(def: ChainBranchDef, state: ChainBranchState): Int {
         val levelMult = 1f + (state.level - 1) * 0.35f

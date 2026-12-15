@@ -547,7 +547,10 @@ fun PerfAndWeatherSettingsSheet(
                         Icon(Icons.Rounded.Speed, null, tint = HoneyAmber)
                         Text("Grafik & Performans Kalitesi", fontWeight = FontWeight.Bold)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         GraphicsPreset.entries.forEach { preset ->
                             FilterChip(
                                 selected = perf.graphicsPreset == preset,

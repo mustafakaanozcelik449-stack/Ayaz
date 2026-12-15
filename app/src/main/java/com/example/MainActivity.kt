@@ -68,13 +68,17 @@ import com.example.game.ui.ContestTrophyAndCatalogSheet
 import com.example.game.ui.CoralDiveSheet
 import com.example.game.ui.CourierCodeSheet
 import com.example.game.ui.DeliveryVerifySheet
+import com.example.game.ui.EmpireAndStorySheet
+import com.example.game.ui.FeedMarketSheet
 import com.example.game.ui.FirstPerson3DView
 import com.example.game.ui.GeneticsLabSheet
 import com.example.game.ui.GlobalTradeAndFinanceSheet
 import com.example.game.ui.HabitatDetailSheet
 import com.example.game.ui.HaggleCounterSheet
 import com.example.game.ui.HeistAndActivitySheet
+import com.example.game.ui.InterWorldAndBlackMarketSheet
 import com.example.game.ui.NetCatchMiniGameSheet
+import com.example.game.ui.PalaceGovernanceSheet
 import com.example.game.ui.ParrotStudioSheet
 import com.example.game.ui.PerfAndWeatherSettingsSheet
 import com.example.game.ui.PierFishingSheet
@@ -82,9 +86,12 @@ import com.example.game.ui.PoliceEncounterSheet
 import com.example.game.ui.PoliceStationComplaintSheet
 import com.example.game.ui.ShopCatalogSheet
 import com.example.game.ui.ShopManagementSheet
+import com.example.game.ui.TuningGadgetsAndMiniGamesSheet
 import com.example.game.ui.UpdatePromptDialog
 import com.example.game.ui.VehicleAndCargoSheet
 import com.example.game.ui.VetClinicSheet
+import com.example.game.ui.VillaZooAndTerrariumSheet
+import com.example.game.ui.WeddingRaidSheet
 import com.example.game.ui.WorldHudOverlay
 import com.example.game.ui.WorldMapSheet
 import com.example.game.update.AppUpdateStatus
@@ -404,6 +411,55 @@ class MainActivity : ComponentActivity() {
                                     coopVm = activeCoopVm,
                                     worldState = state,
                                     worldVm = worldViewModel,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.INTERWORLD_TRADE -> InterWorldAndBlackMarketSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.PALACE_GOVERNANCE -> PalaceGovernanceSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.WEDDING_RAID -> WeddingRaidSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.FEED_MARKET -> FeedMarketSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.EMPIRE_STORY -> EmpireAndStorySheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.TERRARIUM_COMPANIONS -> VillaZooAndTerrariumSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    initialTab = 1,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.VILLA_ZOO -> VillaZooAndTerrariumSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    initialTab = 0,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.GARAGE_TUNING -> TuningGadgetsAndMiniGamesSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    initialTab = 0,
+                                    onDismiss = onDismissPanel
+                                )
+                                ActivePanel.ADVENTURE_MINIGAMES -> TuningGadgetsAndMiniGamesSheet(
+                                    state = state,
+                                    vm = worldViewModel,
+                                    initialTab = 2,
                                     onDismiss = onDismissPanel
                                 )
                                 ActivePanel.NONE -> Unit

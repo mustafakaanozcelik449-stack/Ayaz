@@ -30,9 +30,11 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lock
@@ -568,6 +570,36 @@ private fun CoopAuthenticatedLobby(
                             Text(if (isHost) "Odayı Kapat" else "Ayrıl", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        worldVm.startCoopSharedChallenge(false)
+                        coopVm.sendQuickEmote("⚔️ Ortak Düğün Baskını başlattı!", worldState)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD81B60)),
+                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("coop_shared_raid_btn")
+                ) {
+                    Icon(Icons.Rounded.Celebration, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ortak Düğün Baskını", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Button(
+                    onClick = {
+                        worldVm.startCoopSharedChallenge(true)
+                        coopVm.sendQuickEmote("🏁 1v1 Bulvar Yarışı başlattı!", worldState)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00897B)),
+                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("coop_shared_race_btn")
+                ) {
+                    Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("1v1 Bulvar Yarışı", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
