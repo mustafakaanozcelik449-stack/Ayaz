@@ -49,13 +49,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.graphics.Brush
 import com.example.game.model.CreatureKind
+import com.example.game.model.FishingBaitType
+import com.example.game.model.FishingHotspot
+import com.example.game.model.FishingPhase
+import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.HoneyAmber
 import com.example.ui.theme.LagoonTeal
 import com.example.ui.theme.LeafEmerald
 import com.example.ui.theme.SunlitTerracotta
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
@@ -148,20 +162,20 @@ fun NetCatchMiniGameSheet(
 
 @Composable
 fun PierFishingSheet(
+    state: WorldUiState,
     vm: WorldViewModel,
     onDismiss: () -> Unit
 ) {
-    BackHandler { onDismiss() }
-    var cursor by remember { mutableFloatStateOf(0.5f) }
-    var dir by remember { mutableFloatStateOf(1f) }
-    var catches by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(16L)
-            cursor += dir * 0.018f
-            if (cursor >= 1f) { cursor = 1f; dir = -1f }
-            if (cursor <= 0f) { cursor = 0f; dir = 1f }
+    BackHandler {
+        vm.setFishingReeling(false)
+        onDismiss()
+    }
+    val fs = state.fishingSession
+    var animTick by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(fs.phase) {
+        while (fs.phase == FishingPhase.WAITING_BITE || fs.phase == FishingPhase.BITE_STRIKE_WINDOW || fs.phase == FishingPhase.REEL_FIGHT) {
+            delay(32L)
+            animTick += 0.032f
         }
     }
 
@@ -169,31 +183,329 @@ fun PierFishingSheet(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 10.dp,
-        shadowElevation = 12.dp,
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+        shadowElevation = 14.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Sahil İskelesi — Olta Atma", style = MaterialTheme.typography.headlineSmall)
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "Kapat") }
-            }
-            Text("İbre yeşil bölgedeyken 'Çek!' butonuna basarak iskeleden altın ve nadir balık yakala! Yakalanan: $catches", style = MaterialTheme.typography.bodyMedium)
-            Canvas(modifier = Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(14.dp))) {
-                drawRect(Color(0xFF1D2A24), size = size)
-                drawRect(LeafEmerald, topLeft = Offset(size.width * 0.38f, 0f), size = Size(size.width * 0.24f, size.height))
-                drawRect(HoneyAmber, topLeft = Offset(cursor * size.width - 5f, 0f), size = Size(10f, size.height))
-            }
-            Button(
-                onClick = {
-                    if (cursor in 0.36f..0.64f) {
-                        catches += 1
-                        vm.rewardMiniGame("İskele Balıkçılığı", 65 + Random.nextInt(40), 20)
-                    } else {
-                        vm.showToast("Balık oltadan kaçtı, tekrar deneyin!")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF0A3A52), Color(0xFF147D88))))
+                    .padding(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sahil İskelesi — Gerçekçi Balıkçılık",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val recText = if (state.extraSim.bestFishWeightKg > 0f) {
+                            " • Rekor: ${((state.extraSim.bestFishWeightKg * 100f).roundToInt() / 100f)}kg ${state.extraSim.bestFishName}"
+                        } else ""
+                        Text(
+                            text = "${fs.selectedHotspot.title} • Yakalanan: ${fs.totalCaughtCount}$recText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.90f)
+                        )
                     }
-                },
-                modifier = Modifier.fillMaxWidth().testTag("pier_reel_btn")
-            ) { Text("Oltayı Çek!") }
+                    IconButton(
+                        onClick = {
+                            vm.setFishingReeling(false)
+                            onDismiss()
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = Color.White)
+                    }
+                }
+            }
+
+            when (fs.phase) {
+                FishingPhase.IDLE_SETUP -> {
+                    Text("1. Avlanma Noktası Seç:", fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FishingHotspot.entries.forEach { spot ->
+                            FilterChip(
+                                selected = fs.selectedHotspot == spot,
+                                onClick = { vm.selectFishingHotspot(spot) },
+                                label = { Text("${spot.title} (${spot.depthLabel})") },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("fish_spot_${spot.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    Text("2. Yem & Olta Takımı Seç:", fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FishingBaitType.entries.forEach { bait ->
+                            val costTxt = if (bait.costGold == 0) "Ücretsiz" else "${bait.costGold} Altın"
+                            FilterChip(
+                                selected = fs.selectedBait == bait,
+                                onClick = { vm.selectFishingBait(bait) },
+                                label = { Text("${bait.title} ($costTxt)") },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("fish_bait_${bait.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = fs.selectedBait.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LagoonTeal
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("3. Atış Gücü & Mesafesi:", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${(14f + fs.castPower * 22f).roundToInt()} metre",
+                            color = HoneyAmber,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Slider(
+                        value = fs.castPower,
+                        onValueChange = { vm.setFishingCastPower(it) },
+                        valueRange = 0.1f..1.0f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pier_cast_power_slider")
+                    )
+
+                    Button(
+                        onClick = { vm.castFishingRod() },
+                        colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("pier_cast_btn")
+                    ) {
+                        Text("Oltayı Savur & Suya Sal!", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                FishingPhase.WAITING_BITE -> {
+                    Text(
+                        text = "Şamandıra suda (${fs.totalCastM.roundToInt()}m)... Balık yemini inceliyor. Vurduğu an 'TASMA AT!' tuşuna bas!",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    ) {
+                        drawRect(Color(0xFF0E4B63), size = size)
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.52f + sin(animTick * 4.2f) * 4f
+                        val r1 = ((animTick * 28f) % 44f) + 12f
+                        drawCircle(Color.White.copy(alpha = 0.35f), radius = r1, center = Offset(cx, cy), style = Stroke(width = 3f))
+                        drawCircle(Color(0xFFE53935), radius = 12f, center = Offset(cx, cy - 6f))
+                        drawCircle(Color.White, radius = 12f, center = Offset(cx, cy + 4f))
+                    }
+                    OutlinedButton(
+                        onClick = { vm.resetFishingSession() },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                    ) {
+                        Text("Oltayı Geri Topla")
+                    }
+                }
+
+                FishingPhase.BITE_STRIKE_WINDOW -> {
+                    Text(
+                        text = "VURUŞ VAR! Şamandıra battı — kaçırmadan hemen tasma at! (${((fs.hookWindowSec * 10f).roundToInt() / 10f)}sn)",
+                        color = AlertCrimson,
+                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(95.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    ) {
+                        drawRect(Color(0xFF153243), size = size)
+                        val pulse = (sin(animTick * 18f) * 0.5f + 0.5f)
+                        drawCircle(HoneyAmber.copy(alpha = 0.25f + pulse * 0.45f), radius = 24f + pulse * 26f, center = Offset(size.width * 0.5f, size.height * 0.5f))
+                        drawCircle(AlertCrimson, radius = 16f, center = Offset(size.width * 0.5f, size.height * 0.55f))
+                    }
+                    Button(
+                        onClick = { vm.strikeFishingHook() },
+                        colors = ButtonDefaults.buttonColors(containerColor = AlertCrimson),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("pier_strike_btn")
+                    ) {
+                        Text("TASMA AT! 🎣", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+
+                FishingPhase.REEL_FIGHT -> {
+                    val remDist = ((fs.fishDistanceM * 10f).roundToInt() / 10f)
+                    val tensionPct = (fs.lineTension * 100f).roundToInt().coerceIn(0, 100)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Kalan Mesafe: ${remDist}m", fontWeight = FontWeight.Bold, color = LagoonTeal)
+                        Text(
+                            text = if (fs.fishIsSurging) "BALIK ÇIRPINIYOR — BIRAK!" else "Misina Gerilimi: %$tensionPct",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (fs.fishIsSurging || fs.lineTension > 0.78f) AlertCrimson else LeafEmerald
+                        )
+                    }
+
+                    // Tension & Fish Position Canvas
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(96.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    ) {
+                        drawRect(Color(0xFF10384A), size = size)
+                        // Distance track (pier on left -> deep water on right)
+                        val trackY = size.height * 0.34f
+                        drawLine(Color.White.copy(alpha = 0.3f), Offset(28f, trackY), Offset(size.width - 28f, trackY), strokeWidth = 6f)
+                        val frac = (fs.fishDistanceM / fs.totalCastM.coerceAtLeast(5f)).coerceIn(0f, 1f)
+                        val fishPx = 28f + frac * (size.width - 56f)
+                        drawOval(
+                            color = if (fs.fishIsSurging) AlertCrimson else HoneyAmber,
+                            topLeft = Offset(fishPx - 18f, trackY - 10f),
+                            size = Size(36f, 20f)
+                        )
+                        // Tension bar at bottom
+                        val barY = size.height * 0.68f
+                        drawRect(Color(0xFF1D2A32), topLeft = Offset(20f, barY), size = Size(size.width - 40f, 20f))
+                        drawRect(LeafEmerald.copy(alpha = 0.35f), topLeft = Offset(20f + (size.width - 40f) * 0.25f, barY), size = Size((size.width - 40f) * 0.50f, 20f))
+                        drawRect(AlertCrimson.copy(alpha = 0.50f), topLeft = Offset(20f + (size.width - 40f) * 0.82f, barY), size = Size((size.width - 40f) * 0.18f, 20f))
+                        val tCol = if (fs.lineTension > 0.80f) AlertCrimson else if (fs.lineTension > 0.25f) LeafEmerald else HoneyAmber
+                        drawRect(tCol, topLeft = Offset(20f, barY), size = Size((size.width - 40f) * fs.lineTension.coerceIn(0f, 1f), 20f))
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (fs.fishIsSurging) SunlitTerracotta else LeafEmerald,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("pier_reel_hold_btn")
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        vm.setFishingReeling(true)
+                                        tryAwaitRelease()
+                                        vm.setFishingReeling(false)
+                                    }
+                                )
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (fs.fishIsSurging) "DİKKAT: ÇIRPINIYOR (PARMAĞINI ÇEK!)" else "MAKİNEYİ SAR (BASILI TUT)",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { vm.resetFishingSession() },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                    ) {
+                        Text("Avı İptal Et")
+                    }
+                }
+
+                FishingPhase.CAUGHT_RESULT -> {
+                    val catch = fs.lastCatch
+                    if (catch != null) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = HoneyAmber.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(2.dp, HoneyAmber, RoundedCornerShape(18.dp))
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${catch.speciesName} (${catch.trophyGrade})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                    if (catch.isRecord) {
+                                        Text("YENİ REKOR! 🏆", color = SunlitTerracotta, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                                Text("Ağırlık: ${catch.weightKg} kg • Boy: ${catch.lengthCm} cm", fontWeight = FontWeight.SemiBold)
+                                Text("Pazar Değeri: +${catch.sellGold} Altın", color = LeafEmerald, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { vm.sellCaughtFish() },
+                                colors = ButtonDefaults.buttonColors(containerColor = LeafEmerald),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pier_sell_btn")
+                            ) {
+                                Text("Sat (+${catch.sellGold} Altın)")
+                            }
+                            Button(
+                                enabled = catch.canKeepInTank,
+                                onClick = { vm.keepCaughtFishInTank() },
+                                colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pier_keep_btn")
+                            ) {
+                                Text("Akvaryuma Koy")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { vm.resetFishingSession() },
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                        ) {
+                            Text("Yeni Olta At")
+                        }
+                    } else {
+                        Button(
+                            onClick = { vm.resetFishingSession() },
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                        ) {
+                            Text("Tekrar Dene")
+                        }
+                    }
+                }
+            }
         }
     }
 }

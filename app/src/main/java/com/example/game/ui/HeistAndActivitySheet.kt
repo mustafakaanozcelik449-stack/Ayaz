@@ -58,11 +58,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.input.pointer.pointerInput
 import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
 import com.example.game.model.CreatureKind
+import com.example.game.model.CutsceneCatalog
 import com.example.game.model.HeistTarget
 import com.example.game.model.HeistToolType
+import com.example.game.model.ProceduralCategory
+import com.example.game.model.ProceduralUniverseCatalog
 import com.example.game.model.SpeciesCatalog
 import com.example.game.model.VehicleType
 import com.example.game.model.WorldActivitiesCatalog
@@ -84,10 +94,19 @@ fun HeistAndActivitySheet(
     BackHandler { onDismiss() }
     var tab by remember { mutableIntStateOf(0) }
     var activeHeist by remember { mutableStateOf<HeistTarget?>(null) }
+    var heistStage by remember { mutableIntStateOf(0) } // 0=Lazer, 1=Termal Matkap, 2=Kasa Pimleri
+    var drillProgress by remember { mutableFloatStateOf(0f) }
+    var drillHeat by remember { mutableFloatStateOf(0f) }
+    var drillHeld by remember { mutableStateOf(false) }
+    var stealthPct by remember { mutableIntStateOf(100) }
     var crackedPins by remember { mutableIntStateOf(0) }
     var strikes by remember { mutableIntStateOf(0) }
     var sweetCenter by remember { mutableFloatStateOf(0.52f) }
     var cursorPos by remember { mutableFloatStateOf(0.15f) }
+
+    var universePage by remember { mutableIntStateOf(0) }
+    var universeCategory by remember { mutableStateOf<ProceduralCategory?>(null) }
+    var universeQuery by remember { mutableStateOf("") }
 
     val ownedTools = remember(state.player.ownedToolsCsv) {
         state.player.ownedToolsCsv.split(",").filter { it.isNotBlank() }.toSet()
@@ -103,18 +122,48 @@ fun HeistAndActivitySheet(
         HeistToolType.entries.filter { it.name in ownedTools }.sumOf { it.lockBonus.toDouble() }.toFloat()
     }
 
-    LaunchedEffect(activeHeist?.id, crackedPins) {
+    LaunchedEffect(activeHeist?.id, heistStage, crackedPins) {
         if (activeHeist != null) {
             var dir = 1f
             while (activeHeist != null) {
-                val speed = 0.022f + crackedPins * 0.005f
-                cursorPos += dir * speed
-                if (cursorPos >= 0.96f) {
-                    cursorPos = 0.96f
-                    dir = -1f
-                } else if (cursorPos <= 0.04f) {
-                    cursorPos = 0.04f
-                    dir = 1f
+                if (heistStage == 1) {
+                    if (drillHeld) {
+                        drillProgress = (drillProgress + 0.011f).coerceIn(0f, 1f)
+                        drillHeat = (drillHeat + 0.022f).coerceIn(0f, 1f)
+                        if (drillHeat >= 0.99f) {
+                            drillHeld = false
+                            drillHeat = 0.65f
+                            stealthPct = (stealthPct - 25).coerceAtLeast(15)
+                            strikes += 1
+                            if (strikes >= 3) {
+                                val failedId = activeHeist!!.id
+                                activeHeist = null
+                                heistStage = 0
+                                drillProgress = 0f
+                                drillHeat = 0f
+                                strikes = 0
+                                vm.failHeist(failedId)
+                                break
+                            }
+                        }
+                        if (drillProgress >= 1f) {
+                            drillHeld = false
+                            heistStage = 2
+                            vm.soundEngine.playVaultDrill()
+                        }
+                    } else {
+                        drillHeat = (drillHeat - 0.028f).coerceAtLeast(0f)
+                    }
+                } else {
+                    val speed = if (heistStage == 0) 0.026f else 0.021f + crackedPins * 0.005f
+                    cursorPos += dir * speed
+                    if (cursorPos >= 0.96f) {
+                        cursorPos = 0.96f
+                        dir = -1f
+                    } else if (cursorPos <= 0.04f) {
+                        cursorPos = 0.04f
+                        dir = 1f
+                    }
                 }
                 delay(16L)
             }
@@ -246,6 +295,13 @@ fun HeistAndActivitySheet(
                     leadingIcon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.testTag("tab_contests")
                 )
+                FilterChip(
+                    selected = tab == 3,
+                    onClick = { tab = 3 },
+                    label = { Text("Sinema & 120M+ Evren") },
+                    leadingIcon = { Icon(Icons.Rounded.Movie, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("tab_cinema_universe")
+                )
             }
 
             when (tab) {
@@ -262,82 +318,165 @@ fun HeistAndActivitySheet(
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("KASA KİLİT OPERASYONU: ${running.title}", color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text("Pim: $crackedPins/${running.pinsRequired}", color = HoneyAmber, fontWeight = FontWeight.ExtraBold)
-                                }
-                                Text(
-                                    text = "Yeşil alana gelince 'PİMİ KİLİTLE' tuşuna bas! (Hata: $strikes/3)",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                BoxWithConstraints(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF263238))
-                                ) {
-                                    val zoneStartFrac = (sweetCenter - effectiveWidth / 2f).coerceIn(0f, 1f - effectiveWidth)
-                                    val barW = maxWidth
-                                    Box(
-                                        modifier = Modifier
-                                            .offset { IntOffset((zoneStartFrac * barW.toPx()).roundToInt(), 0) }
-                                            .width(barW * effectiveWidth)
-                                            .fillMaxHeight()
-                                            .background(LeafEmerald.copy(alpha = 0.78f))
+                                    Text(
+                                        text = when (heistStage) {
+                                            0 -> "AŞAMA 1/3: LAZER AĞI — ${running.title}"
+                                            1 -> "AŞAMA 2/3: TERMAL MATKAP — ${running.title}"
+                                            else -> "AŞAMA 3/3: KASA PİMLERİ — ${running.title}"
+                                        },
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .offset { IntOffset(((cursorPos * barW.toPx()) - 6).roundToInt().coerceAtLeast(0), 0) }
-                                            .width(12.dp)
-                                            .fillMaxHeight()
-                                            .background(HoneyAmber, RoundedCornerShape(4.dp))
-                                    )
+                                    Text("Gizlilik %$stealthPct", color = HoneyAmber, fontWeight = FontWeight.ExtraBold)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            val hit = abs(cursorPos - sweetCenter) <= effectiveWidth / 2f
-                                            if (hit) {
-                                                val nextPins = crackedPins + 1
-                                                if (nextPins >= running.pinsRequired) {
-                                                    vm.completeHeist(running.id, perfectPins = strikes == 0)
-                                                    activeHeist = null
-                                                    crackedPins = 0
-                                                    strikes = 0
-                                                } else {
-                                                    crackedPins = nextPins
-                                                    sweetCenter = (0.24f + ((nextPins * 37) % 52) / 100f)
+
+                                if (heistStage == 1) {
+                                    Text(
+                                        text = "Delmek için basılı tut — matkap ısınırsa (%99) bırak! Hata: $strikes/3",
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text("Delme İlerlemesi: ${(drillProgress * 100f).roundToInt()}%", color = LeafEmerald, style = MaterialTheme.typography.labelMedium)
+                                    LinearProgressIndicator(progress = { drillProgress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
+                                    Text("Matkap Sıcaklığı: ${(drillHeat * 100f).roundToInt()}%", color = if (drillHeat > 0.72f) AlertCrimson else HoneyAmber, style = MaterialTheme.typography.labelMedium)
+                                    LinearProgressIndicator(
+                                        progress = { drillHeat },
+                                        color = if (drillHeat > 0.72f) AlertCrimson else HoneyAmber,
+                                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (drillHeat > 0.75f) SunlitTerracotta else LeafEmerald,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("heist_drill_hold_btn")
+                                                .pointerInput(Unit) {
+                                                    detectTapGestures(
+                                                        onPress = {
+                                                            drillHeld = true
+                                                            tryAwaitRelease()
+                                                            drillHeld = false
+                                                        }
+                                                    )
                                                 }
-                                            } else {
-                                                val nextStrikes = strikes + 1
-                                                if (nextStrikes >= 3) {
-                                                    vm.failHeist(running.id)
-                                                    activeHeist = null
-                                                    crackedPins = 0
-                                                    strikes = 0
-                                                } else {
-                                                    strikes = nextStrikes
-                                                }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(if (drillHeat > 0.75f) "SOĞUT (BIRAK!)" else "MATKABI ÇALIŞTIR (BASILI TUT)", color = Color.White, fontWeight = FontWeight.Bold)
                                             }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = LeafEmerald),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("lockpick_hit_btn")
-                                    ) {
-                                        Text("PİMİ KİLİTLE!")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                drillHeld = false
+                                                activeHeist = null
+                                                heistStage = 0
+                                                drillProgress = 0f
+                                                drillHeat = 0f
+                                                crackedPins = 0
+                                                strikes = 0
+                                            },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Text("Vazgeç", color = Color.White)
+                                        }
                                     }
-                                    OutlinedButton(
-                                        onClick = {
-                                            activeHeist = null
-                                            crackedPins = 0
-                                            strikes = 0
-                                        },
-                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                } else {
+                                    Text(
+                                        text = if (heistStage == 0) "Yeşil güvenli aralıktan lazeri kesmeden geç! (Hata: $strikes/3)" else "Pim $crackedPins/${running.pinsRequired} • Yeşilde 'PİMİ KİLİTLE' bas! (Hata: $strikes/3)",
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF263238))
                                     ) {
-                                        Text("Vazgeç", color = Color.White)
+                                        val zoneStartFrac = (sweetCenter - effectiveWidth / 2f).coerceIn(0f, 1f - effectiveWidth)
+                                        val barW = maxWidth
+                                        Box(
+                                            modifier = Modifier
+                                                .offset { IntOffset((zoneStartFrac * barW.toPx()).roundToInt(), 0) }
+                                                .width(barW * effectiveWidth)
+                                                .fillMaxHeight()
+                                                .background(LeafEmerald.copy(alpha = 0.78f))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .offset { IntOffset(((cursorPos * barW.toPx()) - 6).roundToInt().coerceAtLeast(0), 0) }
+                                                .width(12.dp)
+                                                .fillMaxHeight()
+                                                .background(HoneyAmber, RoundedCornerShape(4.dp))
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                val hit = abs(cursorPos - sweetCenter) <= effectiveWidth / 2f
+                                                if (heistStage == 0) {
+                                                    if (hit) {
+                                                        heistStage = 1
+                                                        drillProgress = 0f
+                                                        drillHeat = 0f
+                                                        vm.soundEngine.playUiPop()
+                                                    } else {
+                                                        stealthPct = (stealthPct - 25).coerceAtLeast(15)
+                                                        val nextStrikes = strikes + 1
+                                                        if (nextStrikes >= 3) {
+                                                            vm.failHeist(running.id)
+                                                            activeHeist = null
+                                                            heistStage = 0
+                                                            strikes = 0
+                                                        } else strikes = nextStrikes
+                                                    }
+                                                } else {
+                                                    if (hit) {
+                                                        val nextPins = crackedPins + 1
+                                                        if (nextPins >= running.pinsRequired) {
+                                                            vm.completeTacticalHeist(running.id, stealthPct, perfectPins = strikes == 0)
+                                                            activeHeist = null
+                                                            heistStage = 0
+                                                            crackedPins = 0
+                                                            strikes = 0
+                                                        } else {
+                                                            crackedPins = nextPins
+                                                            sweetCenter = (0.24f + ((nextPins * 37) % 52) / 100f)
+                                                        }
+                                                    } else {
+                                                        stealthPct = (stealthPct - 20).coerceAtLeast(15)
+                                                        val nextStrikes = strikes + 1
+                                                        if (nextStrikes >= 3) {
+                                                            vm.failHeist(running.id)
+                                                            activeHeist = null
+                                                            heistStage = 0
+                                                            crackedPins = 0
+                                                            strikes = 0
+                                                        } else strikes = nextStrikes
+                                                    }
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = LeafEmerald),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("lockpick_hit_btn")
+                                        ) {
+                                            Text(if (heistStage == 0) "LAZERİ DEVRE DIŞI BIRAK!" else "PİMİ KİLİTLE!")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                activeHeist = null
+                                                heistStage = 0
+                                                crackedPins = 0
+                                                strikes = 0
+                                            },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Text("Vazgeç", color = Color.White)
+                                        }
                                     }
                                 }
                             }
@@ -401,6 +540,10 @@ fun HeistAndActivitySheet(
                                     enabled = levelOk && activeHeist == null,
                                     onClick = {
                                         activeHeist = target
+                                        heistStage = 0
+                                        drillProgress = 0f
+                                        drillHeat = 0f
+                                        stealthPct = 100
                                         crackedPins = 0
                                         strikes = 0
                                         sweetCenter = 0.50f
@@ -465,7 +608,7 @@ fun HeistAndActivitySheet(
                     }
                 }
 
-                else -> {
+                2 -> {
                     if (state.creatures.isEmpty()) {
                         Text("Yarışmaya sokacak veya açık artırmaya çıkaracak canlı yok. Önce dükkana kuş veya balık al!")
                     } else {
@@ -512,6 +655,135 @@ fun HeistAndActivitySheet(
                                             Text("Müzayede")
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Text("Sinematik Ara Sahne Galerisi (3D Kamera Rayı):", fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CutsceneCatalog.cutscenes.forEach { scene ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = LagoonTeal.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .width(220.dp)
+                                    .border(1.dp, LagoonTeal.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(scene.title, fontWeight = FontWeight.Bold)
+                                    Text(scene.subtitleTag, style = MaterialTheme.typography.bodySmall)
+                                    Button(
+                                        onClick = { vm.playCutscene(scene.id) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
+                                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("play_scene_${scene.id}")
+                                    ) {
+                                        Text("Sahneyi İzle ▶")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "120.000.000+ Prosedürel Evren Kataloğu (O(1) Sıfır Bellek Yükü):",
+                        fontWeight = FontWeight.Bold,
+                        color = HoneyAmber
+                    )
+                    OutlinedTextField(
+                        value = universeQuery,
+                        onValueChange = {
+                            universeQuery = it
+                            universePage = 0
+                        },
+                        placeholder = { Text("Ara (ör: Ege, Ejderha, Koi, Plazma, PU-00001...)") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("universe_search_input")
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = universeCategory == null,
+                            onClick = { universeCategory = null; universePage = 0 },
+                            label = { Text("Tümü (120M)") },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        )
+                        ProceduralCategory.entries.forEach { cat ->
+                            FilterChip(
+                                selected = universeCategory == cat,
+                                onClick = { universeCategory = cat; universePage = 0 },
+                                label = { Text(cat.title) },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            )
+                        }
+                    }
+
+                    val entries = remember(universePage, universeCategory, universeQuery) {
+                        ProceduralUniverseCatalog.samplePage(
+                            page = universePage,
+                            pageSize = 10,
+                            categoryFilter = universeCategory,
+                            query = universeQuery
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            enabled = universePage > 0,
+                            onClick = { universePage = (universePage - 1).coerceAtLeast(0) },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("universe_prev_page")
+                        ) { Text("◀ Önceki") }
+                        Text("Sayfa ${universePage + 1}", fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = { universePage += 1 },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("universe_next_page")
+                        ) { Text("Sonraki ▶") }
+                    }
+
+                    entries.forEach { item ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, item.rarityColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("[${item.serialCode}] ${item.title}", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "${item.rarityLabel} • ${item.category.title} • Güç ${item.powerStat}",
+                                        color = item.rarityColor,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(item.flavorNote, style = MaterialTheme.typography.bodySmall)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        vm.rewardMiniGame("Evren Keşfi: ${item.serialCode}", 25, 10)
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Kaydet")
                                 }
                             }
                         }

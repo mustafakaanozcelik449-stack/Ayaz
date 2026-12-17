@@ -314,7 +314,14 @@ data class WorldUiState(
     val lastAquascapeScore: Int = 0,
     val lastRhythmScore: Int = 0,
     val combatLoadout: CombatLoadoutState = CombatLoadoutState(),
-    val activeBossBattle: ActiveBossBattleState? = null
+    val activeBossBattle: ActiveBossBattleState? = null,
+    val activeCutscene: com.example.game.model.ActiveCutsceneState? = null,
+    val cameraShake: Float = 0f,
+    val stumbleTimerSec: Float = 0f,
+    val fishingSession: com.example.game.model.FishingSessionState = com.example.game.model.FishingSessionState(),
+    val extraSim: com.example.game.model.ExtraSimState = com.example.game.model.ExtraSimState(),
+    val activePatrolMissionId: String? = null,
+    val patrolTimerSec: Float = 0f
 )
 
 @Stable
@@ -379,6 +386,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var lastEncodedCompanions: String = ""
     private var lastCombatLoadoutRef: CombatLoadoutState? = null
     private var lastEncodedCombatState: String = ""
+    private var lastExtraSimRef: com.example.game.model.ExtraSimState? = null
+    private var lastEncodedExtraSim: String = ""
     private var treasuryFractionAcc = 0f
     private var zooTicketFractionAcc = 0f
     private var villaIncomeFractionAcc = 0f
@@ -489,6 +498,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 lastCombatLoadoutRef = updated.combatLoadout
                 lastEncodedCombatState = CombatStateCodec.encode(updated.combatLoadout)
             }
+            if (updated.extraSim !== lastExtraSimRef) {
+                lastExtraSimRef = updated.extraSim
+                lastEncodedExtraSim = com.example.game.model.ExtraSimCodec.encode(updated.extraSim)
+            }
             val syncedPlayer = if (
                 updated.player.pendingCratesJson != lastEncodedCrates ||
                 updated.player.escapedCasesJson != lastEncodedCases ||
@@ -526,7 +539,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 updated.player.zooTicketBankGold != updated.zooTicketBankGold ||
                 updated.player.moonCrystals != updated.moonCrystals ||
                 updated.player.treasureChestsOpened != updated.treasureChestsOpened ||
-                updated.player.combatStateJson != lastEncodedCombatState
+                updated.player.combatStateJson != lastEncodedCombatState ||
+                updated.player.extraSimJson != lastEncodedExtraSim
             ) {
                 updated.player.copy(
                     pendingCratesJson = lastEncodedCrates,
@@ -565,7 +579,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     zooTicketBankGold = updated.zooTicketBankGold,
                     moonCrystals = updated.moonCrystals,
                     treasureChestsOpened = updated.treasureChestsOpened,
-                    combatStateJson = lastEncodedCombatState
+                    combatStateJson = lastEncodedCombatState,
+                    extraSimJson = lastEncodedExtraSim
                 )
             } else {
                 updated.player
@@ -607,6 +622,11 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private var walkPhase = 0f
     private var lastStepHalf = 0
     private var toolSwing = 0f
+    private var knockVx = 0f
+    private var knockVz = 0f
+    private var trafficHitCooldownSec = 0f
+    @Volatile var fishingReelHeld: Boolean = false
+    private var fishingTickAcc = 0f
     private var thiefCooldownSec = 85f
     private var policeCooldownSec = 0f
     private var incomingOrderTimerSec = 10f
@@ -715,6 +735,15 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             val restoredCompanions = EmpireAndAdventureCatalog.parseCsvSet(p.ownedCompanionsCsv)
             val restoredCompanionDef = EmpireAndAdventureCatalog.companionById(p.activeCompanionId)
             val restoredCombatLoadout = CombatStateCodec.decode(p.combatStateJson)
+            val restoredExtraSimRaw = com.example.game.model.ExtraSimCodec.decode(p.extraSimJson)
+            val seenCsvSet = restoredExtraSimRaw.seenCutscenesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+            val firstLaunchCutscene = if ("grand_opening" !in seenCsvSet && c.isEmpty()) {
+                seenCsvSet += "grand_opening"
+                com.example.game.model.CutsceneCatalog.byId("grand_opening")?.let {
+                    com.example.game.model.ActiveCutsceneState(def = it, elapsedSec = 0f)
+                }
+            } else null
+            val restoredExtraSim = restoredExtraSimRaw.copy(seenCutscenesCsv = seenCsvSet.joinToString(","))
             val codeCrate = loadedCrates.firstOrNull { it.needsCourierCode }
             val restoredCourier = if (codeCrate != null) {
                 CourierProfile(
@@ -786,7 +815,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     zooTicketBankGold = p.zooTicketBankGold.coerceAtLeast(0),
                     moonCrystals = p.moonCrystals.coerceAtLeast(0),
                     treasureChestsOpened = p.treasureChestsOpened.coerceAtLeast(0),
-                    combatLoadout = restoredCombatLoadout
+                    combatLoadout = restoredCombatLoadout,
+                    extraSim = restoredExtraSim,
+                    activeCutscene = firstLaunchCutscene,
+                    fishingSession = com.example.game.model.FishingSessionState(bestWeightKg = restoredExtraSim.bestFishWeightKg)
                 )
             }
             onlineRepo.prefetchDefaults(c.map { it.speciesId }.distinct())
@@ -853,7 +885,33 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
     private fun stepSimulationFrame(dt: Float) {
         val s = liveRenderState
         if (s.isReady) {
-            // 1. 1st-Person Grounded Walking / Dedicated Vehicle Driving & Flight Physics + Collision
+            // 0. Step shared live city traffic & active cinematic camera rail
+            com.example.game.model.CityTrafficManager.stepTraffic(
+                simTimeSec = s.simTimeSec,
+                dt = dt,
+                trafficScale = s.perfSettings.graphicsPreset.trafficScale
+            )
+            val curCutscene = s.activeCutscene
+            if (curCutscene != null) {
+                val nextElapsed = curCutscene.elapsedSec + dt
+                val finished = nextElapsed >= curCutscene.def.totalDurationSec
+                val nextCut = if (finished) null else curCutscene.copy(elapsedSec = nextElapsed)
+                val nextState = mutateState(syncHud = false, syncCollections = false) { cur ->
+                    cur.copy(
+                        activeCutscene = nextCut,
+                        simTimeSec = cur.simTimeSec + dt,
+                        toastMessage = if (finished) "${curCutscene.def.title} tamamlandı!" else cur.toastMessage
+                    )
+                }
+                hudAccumulator += dt
+                if (finished || hudAccumulator >= 0.08f) {
+                    hudAccumulator = 0f
+                    _uiState.value = nextState
+                }
+                return
+            }
+
+            // 1. 1st-Person Grounded Walking / Dedicated Vehicle Driving & Flight Physics + Collision + Knockback
             var px = s.playerX
                 var pz = s.playerZ
                 var floorY = s.playerFloorY
@@ -863,6 +921,12 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 var parkedVehicleX = s.player.parkedVehicleX
                 var parkedVehicleZ = s.player.parkedVehicleZ
                 var vehicleToast: String? = null
+                var nextCamShake = (s.cameraShake - dt * 1.45f).coerceAtLeast(0f)
+                var nextStumbleSec = (s.stumbleTimerSec - dt).coerceAtLeast(0f)
+                var trafficGoldPenalty = 0
+                if (trafficHitCooldownSec > 0f) {
+                    trafficHitCooldownSec = (trafficHitCooldownSec - dt).coerceAtLeast(0f)
+                }
                 if (cityArrivalCooldownSec > 0f) {
                     cityArrivalCooldownSec = (cityArrivalCooldownSec - dt).coerceAtLeast(0f)
                 }
@@ -1209,7 +1273,17 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         if (stepHalf != lastStepHalf) {
                             lastStepHalf = stepHalf
                             val onBalcony = floorY >= 2.2f && pz > 2.0f
-                            soundEngine.playFootstep(outdoor = onBalcony || (floorY < 2.2f && (pz > 2.2f || px > 14f || px < -10f)))
+                            val surf = when {
+                                isWaterNavigable(px, pz) && !isArchitectureWalkable(px, pz, floorY, s.player.currentCityId) -> "WATER"
+                                onPaved -> "ASPHALT"
+                                s.activeZone == WorldZone.PIER || floorY >= 2.2f -> "WOOD"
+                                px > 14f || px < -10f || pz > 3f -> "GRASS"
+                                else -> "TILE"
+                            }
+                            soundEngine.playFootstep(
+                                outdoor = onBalcony || (floorY < 2.2f && (pz > 2.2f || px > 14f || px < -10f)),
+                                surfaceKind = surf
+                            )
                         }
                     }
                 } else {
@@ -1227,6 +1301,68 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                             pz = unstuck.second
                         }
                     }
+                }
+
+                // 1B. Moving City Traffic Collision & Physics Knockback Impulse
+                if (trafficHitCooldownSec <= 0f && s.player.currentCityId == "MERKEZ") {
+                    val colMargin = if (isMounted) 0.85f else 0.36f
+                    val impact = com.example.game.model.CityTrafficManager.checkPlayerCollision(
+                        px = px,
+                        pz = pz,
+                        floorY = floorY,
+                        isFlying = activeVehicle.isAircraft || isJetpackFlying,
+                        playerMargin = colMargin
+                    )
+                    if (impact.hit) {
+                        trafficHitCooldownSec = 1.65f
+                        knockVx = impact.knockVx
+                        knockVz = impact.knockVz
+                        nextCamShake = 0.62f
+                        nextStumbleSec = 1.15f
+                        soundEngine.playCarCrashAndScreech()
+                        particles.spawnBurst3D(px, floorY + 0.9f, pz, 16, Color(0xFFFFB300), kind = 4)
+                        if (isMounted && activeVehicle.styleTag in BIKE_MOTO_ATV_STYLES) {
+                            parkedVehicleType = activeVehicle
+                            parkedVehicleX = px
+                            parkedVehicleZ = pz
+                            activeVehicle = VehicleType.NONE
+                            signedVehicleSpeed = 0f
+                        } else if (isMounted) {
+                            signedVehicleSpeed = -signedVehicleSpeed * 0.35f
+                        }
+                        if (s.extraSim.hasInsurancePolicy) {
+                            vehicleToast = "ÇARPIŞMA! ${impact.vehicleTitle} çarptı — Trafik sigortan hasarı karşıladı!"
+                        } else {
+                            trafficGoldPenalty = minOf(s.player.gold, 25)
+                            vehicleToast = "ÇARPIŞMA! ${impact.vehicleTitle} seni savurdu!" +
+                                if (trafficGoldPenalty > 0) " (-$trafficGoldPenalty Altın hasar)" else ""
+                        }
+                    }
+                }
+                if (abs(knockVx) > 0.08f || abs(knockVz) > 0.08f) {
+                    val kMargin = if (isMounted) 0.52f else 0.26f
+                    val kCandX = (px + knockVx * dt).coerceIn(-1250f, 1250f)
+                    if (isWalkableWithMargin(kCandX, pz, floorY, s.habitats, margin = kMargin, cityId = s.player.currentCityId) ||
+                        isWaterNavigable(kCandX, pz)
+                    ) {
+                        px = kCandX
+                    } else {
+                        knockVx = -knockVx * 0.35f
+                    }
+                    val kCandZ = (pz + knockVz * dt).coerceIn(-360f, 1080f)
+                    if (isWalkableWithMargin(px, kCandZ, floorY, s.habitats, margin = kMargin, cityId = s.player.currentCityId) ||
+                        isWaterNavigable(px, kCandZ)
+                    ) {
+                        pz = kCandZ
+                    } else {
+                        knockVz = -knockVz * 0.35f
+                    }
+                    val kDecay = kotlin.math.exp(-4.6f * dt).coerceIn(0.3f, 0.98f)
+                    knockVx *= kDecay
+                    knockVz *= kDecay
+                } else {
+                    knockVx = 0f
+                    knockVz = 0f
                 }
 
                 if (isJetpackFlying) {
@@ -1796,6 +1932,168 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
+                // Interactive Skill-Based Fishing & Police Patrol Countdown
+                var nextFishing = s.fishingSession
+                var fishingToast: String? = null
+                var fishingGoldDelta = 0
+                var fishingNewRecordCutscene: com.example.game.model.ActiveCutsceneState? = null
+                var nextExtraSimLoop = s.extraSim
+                if (s.activePanel == ActivePanel.PIER_FISHING) {
+                    fishingTickAcc += dt
+                    when (nextFishing.phase) {
+                        com.example.game.model.FishingPhase.WAITING_BITE -> {
+                            val rem = nextFishing.waitTimerSec - dt
+                            if (rem <= 0f) {
+                                soundEngine.playWaterSplash()
+                                val hs = nextFishing.selectedHotspot
+                                val targetSp = hs.fishPool.random()
+                                nextFishing = nextFishing.copy(
+                                    phase = com.example.game.model.FishingPhase.BITE_STRIKE_WINDOW,
+                                    waitTimerSec = 0f,
+                                    hookWindowSec = 2.4f,
+                                    targetSpeciesId = targetSp,
+                                    lineTension = 0.25f
+                                )
+                                fishingToast = "Şamandıra battı! Hemen 'TASMA AT!' butonuna bas!"
+                            } else {
+                                nextFishing = nextFishing.copy(waitTimerSec = rem)
+                            }
+                        }
+                        com.example.game.model.FishingPhase.BITE_STRIKE_WINDOW -> {
+                            val rem = nextFishing.hookWindowSec - dt
+                            if (rem <= 0f) {
+                                nextFishing = nextFishing.copy(
+                                    phase = com.example.game.model.FishingPhase.IDLE_SETUP,
+                                    hookWindowSec = 0f
+                                )
+                                fishingToast = "Geç kaldın! Balık yemi alıp kaçtı."
+                            } else {
+                                nextFishing = nextFishing.copy(hookWindowSec = rem)
+                            }
+                        }
+                        com.example.game.model.FishingPhase.REEL_FIGHT -> {
+                            val surgeCycle = (s.simTimeSec * 0.9f) % 3.4f
+                            val surging = surgeCycle < 1.15f
+                            val diff = nextFishing.selectedHotspot.difficultyMul
+                            val pull = (0.36f + if (surging) 0.42f else 0.12f) * diff
+                            val tensionDelta = if (fishingReelHeld) {
+                                (0.58f + if (surging) 0.45f else 0f) * dt
+                            } else {
+                                -0.52f * dt
+                            }
+                            val newTension = (nextFishing.lineTension + tensionDelta).coerceIn(0f, 1.05f)
+                            if (newTension >= 1.0f) {
+                                fishingReelHeld = false
+                                nextFishing = nextFishing.copy(
+                                    phase = com.example.game.model.FishingPhase.IDLE_SETUP,
+                                    lineTension = 0f
+                                )
+                                fishingToast = "MİSİNA KOPTU! Balık çırpınırken sarmayı bırakmalısın!"
+                            } else {
+                                val distChange = if (fishingReelHeld) {
+                                    -(5.4f - if (surging) 2.1f else 0f) * dt
+                                } else {
+                                    (if (surging) 2.2f else 0.6f) * dt
+                                }
+                                val newDist = (nextFishing.fishDistanceM + distChange).coerceIn(0f, nextFishing.totalCastM + 8f)
+                                if (fishingReelHeld && fishingTickAcc >= 0.18f) {
+                                    fishingTickAcc = 0f
+                                    soundEngine.playFishingReelTick(newTension)
+                                }
+                                if (newDist <= 0f) {
+                                    fishingReelHeld = false
+                                    val sp = SpeciesCatalog.fishById(nextFishing.targetSpeciesId)
+                                    val bait = nextFishing.selectedBait
+                                    val hs = nextFishing.selectedHotspot
+                                    val baseKg = (0.45f + Random.nextFloat() * 3.8f) * hs.weightBonusMul * (1f + bait.rarityBonus * 0.55f)
+                                    val wKg = ((baseKg * 100f).roundToInt() / 100f).coerceAtLeast(0.25f)
+                                    val lenCm = (18 + (wKg * 14f).roundToInt()).coerceIn(14, 240)
+                                    val isRec = wKg > nextExtraSimLoop.bestFishWeightKg
+                                    val grade = when {
+                                        wKg >= 5.5f -> "EFSANE TROFE"
+                                        wKg >= 3.0f -> "ALTIN KUPA"
+                                        wKg >= 1.5f -> "GÜMÜŞ"
+                                        else -> "STANDART"
+                                    }
+                                    val sellVal = (sp.basePrice * 1.45f + wKg * 36f + bait.rarityBonus * 45f).roundToInt()
+                                    val summary = com.example.game.model.CaughtFishSummary(
+                                        speciesId = sp.id,
+                                        speciesName = sp.name,
+                                        weightKg = wKg,
+                                        lengthCm = lenCm,
+                                        trophyGrade = grade,
+                                        sellGold = sellVal,
+                                        isRecord = isRec,
+                                        canKeepInTank = true
+                                    )
+                                    soundEngine.playFishingCatchFanfare(isRec)
+                                    if (isRec) {
+                                        nextExtraSimLoop = nextExtraSimLoop.copy(
+                                            bestFishWeightKg = wKg,
+                                            bestFishName = sp.name
+                                        )
+                                        val seenSet = nextExtraSimLoop.seenCutscenesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+                                        if ("trophy_catch" !in seenSet) {
+                                            seenSet += "trophy_catch"
+                                            nextExtraSimLoop = nextExtraSimLoop.copy(
+                                                seenCutscenesCsv = seenSet.joinToString(",")
+                                            )
+                                            fishingNewRecordCutscene = com.example.game.model.CutsceneCatalog.byId("trophy_catch")?.let {
+                                                com.example.game.model.ActiveCutsceneState(def = it)
+                                            }
+                                        }
+                                    }
+                                    nextFishing = nextFishing.copy(
+                                        phase = com.example.game.model.FishingPhase.CAUGHT_RESULT,
+                                        fishDistanceM = 0f,
+                                        lineTension = 0f,
+                                        lastCatch = summary,
+                                        totalCaughtCount = nextFishing.totalCaughtCount + 1,
+                                        bestWeightKg = maxOf(nextFishing.bestWeightKg, wKg)
+                                    )
+                                    fishingToast = "${sp.name} (${wKg} kg • $grade) yakalandı!"
+                                } else {
+                                    nextFishing = nextFishing.copy(
+                                        fishDistanceM = newDist,
+                                        lineTension = newTension,
+                                        fishPullForce = pull,
+                                        fishIsSurging = surging,
+                                        fishStamina = (nextFishing.fishStamina - dt * 0.08f).coerceAtLeast(0.15f)
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+
+                // Step active Police Patrol Mission timer
+                var nextPatrolId = s.activePatrolMissionId
+                var nextPatrolSec = s.patrolTimerSec
+                var patrolGoldReward = 0
+                var patrolToast: String? = null
+                if (nextPatrolId != null) {
+                    nextPatrolSec -= dt
+                    if (nextPatrolSec <= 0f) {
+                        val def = com.example.game.model.PoliceAndBankCatalog.patrolMissions.firstOrNull { it.id == nextPatrolId }
+                        nextPatrolId = null
+                        nextPatrolSec = 0f
+                        if (def != null) {
+                            val rank = com.example.game.model.PoliceRankTier.forPoints(nextExtraSimLoop.policePoints)
+                            val bonus = (def.rewardGold * (1f + rank.bonusPct / 100f)).roundToInt()
+                            patrolGoldReward = bonus
+                            val newPts = nextExtraSimLoop.policePoints + def.policePoints
+                            val newRank = com.example.game.model.PoliceRankTier.forPoints(newPts)
+                            nextExtraSimLoop = nextExtraSimLoop.copy(
+                                policePoints = newPts,
+                                patrolsCompleted = nextExtraSimLoop.patrolsCompleted + 1
+                            )
+                            soundEngine.playCoinChime()
+                            patrolToast = "Devriye Tamamlandı: ${def.title} (+$bonus Altın, +${def.policePoints} Puan • ${newRank.title})!"
+                        }
+                    }
+                }
+
                 val movedAfterTheft = if (stolenPet != null) moved.filterNot { it.id == stolenPet.id } else moved
                 val discreteUiChanged =
                     nextTarget != s.crosshairTarget ||
@@ -1806,6 +2104,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         vehicleToast != null ||
                         raceToast != null ||
                         weatherToast != null ||
+                        fishingToast != null ||
+                        patrolToast != null ||
+                        trafficGoldPenalty != 0 ||
+                        patrolGoldReward != 0 ||
                         arrivedCity != null ||
                         newIncomingOrder != null ||
                         escapedNewCase != null ||
@@ -1818,10 +2120,14 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         raceGold != 0 ||
                         stolenPet != null ||
                         clearStash ||
+                        nextPatrolId != s.activePatrolMissionId ||
+                        nextFishing.phase != s.fishingSession.phase ||
+                        fishingNewRecordCutscene != null ||
                         speechBubble != s.ambientParrotSpeech
 
                 val hudInterval = when {
-                    isMounted || nextRace != null || isJetpackFlying -> 0.10f
+                    s.activePanel == ActivePanel.PIER_FISHING || nextPatrolId != null -> 0.05f
+                    isMounted || nextRace != null || isJetpackFlying || nextCamShake > 0.01f -> 0.10f
                     hasInput || toolSwing > 0f -> 0.18f
                     else -> 1.10f
                 }
@@ -1831,7 +2137,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                 val yawDelta = yaw - s.yawDeg
                 val pushed = mutateState(
                     syncHud = false,
-                    syncCollections = runBio || escapedNewCase != null || arrivedCity != null
+                    syncCollections = runBio || escapedNewCase != null || arrivedCity != null || nextExtraSimLoop !== s.extraSim
                 ) { cur ->
                     val updatedStash = when {
                         clearStash -> null
@@ -1847,6 +2153,9 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     val sameExternalPos = !cityChanged && cur.playerX == s.playerX && cur.playerZ == s.playerZ && cur.playerFloorY == s.playerFloorY
                     val playerChanged = goldDelta != 0 ||
                         raceGold != 0 ||
+                        trafficGoldPenalty != 0 ||
+                        patrolGoldReward != 0 ||
+                        fishingGoldDelta != 0 ||
                         raceXp != 0 ||
                         cityChanged ||
                         weatherChanged ||
@@ -1859,7 +2168,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     val updatedPlayer = if (playerChanged) {
                         val nextXpAfterRace = cur.player.xp + raceXp
                         cur.player.copy(
-                            gold = (cur.player.gold + goldDelta + raceGold).coerceAtLeast(0),
+                            gold = (cur.player.gold + goldDelta + raceGold + patrolGoldReward + fishingGoldDelta - trafficGoldPenalty).coerceAtLeast(0),
                             xp = nextXpAfterRace,
                             level = (1 + nextXpAfterRace / 180).coerceAtLeast(cur.player.level),
                             currentCityId = arrivalCityId,
@@ -1887,6 +2196,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         vehiclePitchDeg = vehiclePitchDeg,
                         wheelSpinDeg = wheelSpinDeg,
                         toolSwingProgress = toolSwing,
+                        cameraShake = nextCamShake,
+                        stumbleTimerSec = nextStumbleSec,
+                        fishingSession = nextFishing,
+                        extraSim = nextExtraSimLoop,
+                        activePatrolMissionId = nextPatrolId,
+                        patrolTimerSec = nextPatrolSec,
+                        activeCutscene = fishingNewRecordCutscene ?: cur.activeCutscene,
                         activeZone = if (sameExternalPos || cityChanged) zone else cur.activeZone,
                         crosshairTarget = nextTarget,
                         creatures = movedAfterTheft,
@@ -1902,6 +2218,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         mapWaypointZ = if (cityChanged) null else cur.mapWaypointZ,
                         mapWaypointLabel = if (cityChanged) null else cur.mapWaypointLabel,
                         activePanel = when {
+                            fishingNewRecordCutscene != null -> ActivePanel.NONE
                             openPoliceModal && cur.activePanel == ActivePanel.NONE -> ActivePanel.POLICE_ENCOUNTER
                             openCourierModal && cur.activePanel == ActivePanel.NONE -> ActivePanel.COURIER_CODE
                             else -> cur.activePanel
@@ -1910,7 +2227,7 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                         ambientParrotSpeech = speechBubble,
                         dynamicWeather = nextDynamicWeather,
                         player = updatedPlayer,
-                        toastMessage = raceToast ?: policeToast ?: courierToast ?: thiefToast ?: vehicleToast ?: weatherToast ?: cur.toastMessage,
+                        toastMessage = patrolToast ?: fishingToast ?: raceToast ?: policeToast ?: courierToast ?: thiefToast ?: vehicleToast ?: weatherToast ?: cur.toastMessage,
                         simTimeSec = cur.simTimeSec + dt
                     )
                     if (autoArrest) {
@@ -5154,6 +5471,13 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     type.isWatercraft -> "${type.title} suya indi! Dümeni çevirip açık denize açıl!"
                     else -> "${type.title} sürüşe hazır!"
                 }
+                val seenSet = st.extraSim.seenCutscenesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+                val triggerFlightScene = if (type.isAircraft && "first_flight" !in seenSet) {
+                    seenSet += "first_flight"
+                    com.example.game.model.CutsceneCatalog.byId("first_flight")?.let {
+                        com.example.game.model.ActiveCutsceneState(def = it)
+                    }
+                } else null
                 st.copy(
                     playerX = spawnX,
                     playerZ = spawnZ,
@@ -5161,6 +5485,8 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     playerY = spawnFloorY + 1.54f,
                     yawDeg = spawnYaw,
                     activePanel = ActivePanel.NONE,
+                    activeCutscene = triggerFlightScene ?: st.activeCutscene,
+                    extraSim = st.extraSim.copy(seenCutscenesCsv = seenSet.joinToString(",")),
                     player = st.player.copy(
                         activeVehicle = type,
                         parkedVehicleType = type,
@@ -5431,6 +5757,268 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         dirtySave = true
+    }
+
+    // ============================================================
+    // EXPANDED POLICE: PATROLS, CCTV EVIDENCE, COMMUNITY SERVICE & IMPOUND
+    // ============================================================
+
+    fun startPatrolMission(missionId: String) {
+        val s = liveRenderState
+        if (s.activePatrolMissionId != null) {
+            showToast("Zaten aktif bir devriye görevin var!")
+            return
+        }
+        val def = com.example.game.model.PoliceAndBankCatalog.patrolMissions.firstOrNull { it.id == missionId } ?: return
+        soundEngine.playPoliceSiren()
+        mutateState { st ->
+            st.copy(
+                activePatrolMissionId = def.id,
+                patrolTimerSec = def.durationSec.toFloat(),
+                toastMessage = "Devriye Başladı: ${def.title} (${def.durationSec}sn)..."
+            )
+        }
+    }
+
+    fun submitCctvEvidence(caseId: String, coatGuess: String, plateGuess: String, routeGuess: String) {
+        val s = liveRenderState
+        val c = com.example.game.model.PoliceAndBankCatalog.cctvTemplates.firstOrNull { it.id == caseId } ?: return
+        var score = 0
+        if (coatGuess == c.trueCoatColor) score++
+        if (plateGuess == c.truePlatePrefix) score++
+        if (routeGuess == c.trueEscapeRoute) score++
+        if (score >= 2) {
+            val pts = score * 12
+            val reward = if (score == 3) c.stolenValueGold else c.stolenValueGold / 2
+            soundEngine.playCoinChime()
+            mutateState { st ->
+                st.copy(
+                    player = st.player.copy(
+                        gold = st.player.gold + reward,
+                        xp = st.player.xp + pts
+                    ),
+                    extraSim = st.extraSim.copy(
+                        policePoints = st.extraSim.policePoints + pts,
+                        cctvSolvedCount = st.extraSim.cctvSolvedCount + 1
+                    ),
+                    toastMessage = "CCTV Eşleşti ($score/3)! +$reward Altın & +$pts Polis Puanı!"
+                )
+            }
+            dirtySave = true
+        } else {
+            soundEngine.playUiPop()
+            showToast("CCTV incelemesi yetersiz ($score/3). İpucunu tekrar oku!")
+        }
+    }
+
+    fun doCommunityService() {
+        val s = liveRenderState
+        if (s.player.wantedLevel <= 0 && s.player.policeFineDue <= 0) {
+            showToast("Temiz sicil! Aranma yıldızın veya cezan bulunmuyor.")
+            return
+        }
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(
+                    wantedLevel = (st.player.wantedLevel - 1).coerceAtLeast(0),
+                    policeFineDue = (st.player.policeFineDue - 90).coerceAtLeast(0)
+                ),
+                extraSim = st.extraSim.copy(policePoints = st.extraSim.policePoints + 10),
+                toastMessage = "Kamu hizmeti tamamlandı: -1 Yıldız & -90 Altın ceza silindi!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun recoverImpoundedVehicle() {
+        val s = liveRenderState
+        val imp = s.extraSim.impoundedVehicle
+        if (imp.isBlank()) {
+            showToast("Yediemin otoparkında bekleyen aracın yok.")
+            return
+        }
+        val fee = if (s.extraSim.hasInsurancePolicy) 40 else 140
+        if (s.player.gold < fee && !s.player.creativeMode) {
+            showToast("Yediemin çıkış ücreti için $fee Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(
+                    gold = if (st.player.creativeMode) st.player.gold else st.player.gold - fee
+                ),
+                extraSim = st.extraSim.copy(impoundedVehicle = ""),
+                toastMessage = "Yediemindeki aracın ($imp) teslim alındı!"
+            )
+        }
+        dirtySave = true
+    }
+
+    // ============================================================
+    // MULTI-STAGE SKILL-BASED PIER FISHING & CUTSCENE DIRECTOR
+    // ============================================================
+
+    fun selectFishingBait(bait: com.example.game.model.FishingBaitType) {
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(fishingSession = st.fishingSession.copy(selectedBait = bait))
+        }
+    }
+
+    fun selectFishingHotspot(hotspot: com.example.game.model.FishingHotspot) {
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(fishingSession = st.fishingSession.copy(selectedHotspot = hotspot))
+        }
+    }
+
+    fun setFishingCastPower(power: Float) {
+        mutateState(syncHud = false, syncCollections = false) { st ->
+            st.copy(fishingSession = st.fishingSession.copy(castPower = power.coerceIn(0.1f, 1.0f)))
+        }
+    }
+
+    fun castFishingRod() {
+        val s = liveRenderState
+        val bait = s.fishingSession.selectedBait
+        if (s.player.gold < bait.costGold && !s.player.creativeMode) {
+            showToast("${bait.title} için ${bait.costGold} Altın gerekiyor!")
+            return
+        }
+        soundEngine.playFishingCast()
+        val waitSec = (2.6f / bait.biteSpeedMul + Random.nextFloat() * 1.8f).coerceIn(1.2f, 4.5f)
+        val castDist = 14f + s.fishingSession.castPower * 22f
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(
+                    gold = if (st.player.creativeMode) st.player.gold else st.player.gold - bait.costGold
+                ),
+                fishingSession = st.fishingSession.copy(
+                    phase = com.example.game.model.FishingPhase.WAITING_BITE,
+                    waitTimerSec = waitSec,
+                    totalCastM = castDist,
+                    fishDistanceM = castDist,
+                    lineTension = 0.20f,
+                    fishStamina = 1f,
+                    lastCatch = null
+                ),
+                toastMessage = "Olta ${castDist.roundToInt()}m uzağa atıldı (${bait.title})..."
+            )
+        }
+    }
+
+    fun strikeFishingHook() {
+        val s = liveRenderState
+        if (s.fishingSession.phase != com.example.game.model.FishingPhase.BITE_STRIKE_WINDOW) return
+        soundEngine.playFishingReelTick(0.45f)
+        mutateState { st ->
+            st.copy(
+                fishingSession = st.fishingSession.copy(
+                    phase = com.example.game.model.FishingPhase.REEL_FIGHT,
+                    lineTension = 0.35f,
+                    fishStamina = 1f
+                ),
+                toastMessage = "TASMA OTURDU! Balık çekiyor — 'SAR' tuşuna basılı tut, kırmızıda bırak!"
+            )
+        }
+    }
+
+    fun setFishingReeling(held: Boolean) {
+        fishingReelHeld = held
+    }
+
+    fun sellCaughtFish() {
+        val s = liveRenderState
+        val c = s.fishingSession.lastCatch ?: return
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(
+                    gold = st.player.gold + c.sellGold,
+                    xp = st.player.xp + 28
+                ),
+                fishingSession = st.fishingSession.copy(
+                    phase = com.example.game.model.FishingPhase.IDLE_SETUP,
+                    lastCatch = null
+                ),
+                toastMessage = "${c.speciesName} (${c.weightKg}kg) satıldı! +${c.sellGold} Altın!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun keepCaughtFishInTank() {
+        val s = liveRenderState
+        val c = s.fishingSession.lastCatch ?: return
+        val tank = s.habitats.firstOrNull { h ->
+            h.type.isAquatic && s.creatures.count { it.habitatId == h.id } < h.type.capacity
+        }
+        if (tank == null) {
+            showToast("Boş akvaryum yok! Önce yeni tank kur veya balığı sat.")
+            return
+        }
+        val entity = CreatureEntity(
+            habitatId = tank.id,
+            kind = CreatureKind.FISH,
+            speciesId = c.speciesId,
+            morphOrVariantId = SpeciesCatalog.fishVariants.random().id,
+            carrierGeneId = "natural",
+            name = "${c.speciesName} Trofesi",
+            sex = if (Random.nextBoolean()) Sex.MALE else Sex.FEMALE,
+            isOnSale = false
+        )
+        soundEngine.playWaterSplash()
+        viewModelScope.launch(Dispatchers.IO) {
+            val newId = repo.creatureDao.upsert(entity)
+            mutateState { st ->
+                st.copy(
+                    creatures = st.creatures + entity.copy(id = newId),
+                    fishingSession = st.fishingSession.copy(
+                        phase = com.example.game.model.FishingPhase.IDLE_SETUP,
+                        lastCatch = null
+                    ),
+                    toastMessage = "${c.speciesName} (${c.weightKg}kg) '${tank.title}' akvaryumuna konuldu!"
+                )
+            }
+            dirtySave = true
+        }
+    }
+
+    fun resetFishingSession() {
+        fishingReelHeld = false
+        mutateState { st ->
+            st.copy(
+                fishingSession = st.fishingSession.copy(
+                    phase = com.example.game.model.FishingPhase.IDLE_SETUP,
+                    lineTension = 0f,
+                    lastCatch = null
+                )
+            )
+        }
+    }
+
+    fun playCutscene(cutsceneId: String) {
+        val def = com.example.game.model.CutsceneCatalog.byId(cutsceneId) ?: return
+        soundEngine.playCutsceneChord()
+        mutateState { st ->
+            val seenSet = st.extraSim.seenCutscenesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+            seenSet += cutsceneId
+            st.copy(
+                activePanel = ActivePanel.NONE,
+                activeCutscene = com.example.game.model.ActiveCutsceneState(def = def, elapsedSec = 0f),
+                extraSim = st.extraSim.copy(seenCutscenesCsv = seenSet.joinToString(","))
+            )
+        }
+        dirtySave = true
+    }
+
+    fun skipCutscene() {
+        soundEngine.playUiPop()
+        mutateState { st ->
+            st.copy(activeCutscene = null)
+        }
     }
 
     fun placeSandboxItemAt(gridX: Int, gridZ: Int, itemId: String) {
@@ -6369,9 +6957,10 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
 
     fun takeLoan(amount: Int) {
         val s = liveRenderState
-        val maxDebt = 4000 + s.player.level * 1200
+        val creditMul = 0.65f + (s.extraSim.creditScore / 620f) * 0.55f
+        val maxDebt = ((4000 + s.player.level * 1200) * creditMul).roundToInt()
         if (s.player.loanDebt + amount > maxDebt) {
-            showToast("Kredi limitiniz dolu (Maks: $maxDebt Altın)!")
+            showToast("Kredi limitiniz dolu (Kredi Notu ${s.extraSim.creditScore} • Maks: $maxDebt Altın)!")
             return
         }
         soundEngine.playCoinChime()
@@ -6395,13 +6984,139 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         soundEngine.playCoinChime()
+        val scoreBoost = (pay / 100).coerceIn(4, 35)
         mutateState { st ->
             st.copy(
                 player = st.player.copy(
                     gold = st.player.gold - pay,
                     loanDebt = (st.player.loanDebt - pay).coerceAtLeast(0)
                 ),
-                toastMessage = "$pay Altın kredi borcu ödendi!"
+                extraSim = st.extraSim.copy(
+                    creditScore = (st.extraSim.creditScore + scoreBoost).coerceIn(300, 900)
+                ),
+                toastMessage = "$pay Altın kredi ödendi! Kredi Notu +$scoreBoost arttı."
+            )
+        }
+        dirtySave = true
+    }
+
+    fun openTermDeposit(amount: Int, days: Int, bonusPct: Int) {
+        val s = liveRenderState
+        if (s.extraSim.termDepositPrincipal > 0) {
+            showToast("Aktif vadeli mevduatın zaten açık!")
+            return
+        }
+        val amt = amount.coerceAtMost(s.player.gold)
+        if (amt < 200) {
+            showToast("Vadeli mevduat için en az 200 Altın gerekiyor!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(gold = st.player.gold - amt),
+                extraSim = st.extraSim.copy(
+                    termDepositPrincipal = amt,
+                    termDepositMaturityDay = st.player.dayCount + days,
+                    termDepositBonusPct = bonusPct,
+                    creditScore = (st.extraSim.creditScore + 12).coerceIn(300, 900)
+                ),
+                toastMessage = "$amt Altın ($days Gün • +%$bonusPct bonus) vadeli mevduat açıldı!"
+            )
+        }
+        dirtySave = true
+    }
+
+    fun claimTermDeposit() {
+        val s = liveRenderState
+        val principal = s.extraSim.termDepositPrincipal
+        if (principal <= 0) return
+        val matured = s.player.dayCount >= s.extraSim.termDepositMaturityDay
+        val payout = if (matured) {
+            (principal * (1f + s.extraSim.termDepositBonusPct / 100f)).roundToInt()
+        } else {
+            principal
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(gold = st.player.gold + payout),
+                extraSim = st.extraSim.copy(
+                    termDepositPrincipal = 0,
+                    termDepositMaturityDay = 0,
+                    termDepositBonusPct = 0
+                ),
+                toastMessage = if (matured) {
+                    "Vade Doldu! +$payout Altın kârlı mevduat çekildi!"
+                } else {
+                    "Erken bozum: Anapara $payout Altın iade edildi."
+                }
+            )
+        }
+        dirtySave = true
+    }
+
+    fun toggleInsurancePolicy() {
+        val s = liveRenderState
+        if (!s.extraSim.hasInsurancePolicy) {
+            val fee = 350
+            if (s.player.gold < fee && !s.player.creativeMode) {
+                showToast("Kapsamlı Dükkan & Trafik Sigortası için $fee Altın gerekiyor!")
+                return
+            }
+            soundEngine.playCoinChime()
+            mutateState { st ->
+                st.copy(
+                    player = st.player.copy(
+                        gold = if (st.player.creativeMode) st.player.gold else st.player.gold - fee
+                    ),
+                    extraSim = st.extraSim.copy(hasInsurancePolicy = true),
+                    toastMessage = "Sigorta Poliçesi Aktif! Trafik hasarı ve yediemin ücreti artık güvende."
+                )
+            }
+        } else {
+            soundEngine.playUiPop()
+            mutateState { st ->
+                st.copy(
+                    extraSim = st.extraSim.copy(hasInsurancePolicy = false),
+                    toastMessage = "Sigorta poliçesi iptal edildi."
+                )
+            }
+        }
+        dirtySave = true
+    }
+
+    fun depositSafeBox(amount: Int) {
+        val s = liveRenderState
+        val amt = amount.coerceAtMost(s.player.gold)
+        if (amt <= 0) {
+            showToast("Kiralık kasaya koyulacak yeterli nakit yok!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(gold = st.player.gold - amt),
+                extraSim = st.extraSim.copy(safeDepositGold = st.extraSim.safeDepositGold + amt),
+                toastMessage = "$amt Altın zırhlı kiralık kasaya kilitlendi."
+            )
+        }
+        dirtySave = true
+    }
+
+    fun withdrawSafeBox(amount: Int) {
+        val s = liveRenderState
+        val amt = amount.coerceAtMost(s.extraSim.safeDepositGold)
+        if (amt <= 0) {
+            showToast("Kiralık kasada altın yok!")
+            return
+        }
+        soundEngine.playCoinChime()
+        mutateState { st ->
+            st.copy(
+                player = st.player.copy(gold = st.player.gold + amt),
+                extraSim = st.extraSim.copy(safeDepositGold = st.extraSim.safeDepositGold - amt),
+                toastMessage = "$amt Altın kiralık kasadan alındı."
             )
         }
         dirtySave = true
@@ -6528,9 +7243,17 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
             )
         } else emptyList()
 
+        soundEngine.playVaultDrill()
         soundEngine.playCoinChime()
         particles.spawnBurst3D(s.playerX, s.playerFloorY + 1.4f, s.playerZ, 20, Color(0xFFFFD54F), kind = 4)
         mutateState { st ->
+            val seenSet = st.extraSim.seenCutscenesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+            val heistScene = if ("heist_breach" !in seenSet) {
+                seenSet += "heist_breach"
+                com.example.game.model.CutsceneCatalog.byId("heist_breach")?.let {
+                    com.example.game.model.ActiveCutsceneState(def = it)
+                }
+            } else null
             val nextXp = st.player.xp + 55
             st.copy(
                 player = st.player.copy(
@@ -6541,9 +7264,94 @@ class WorldViewModel(application: Application) : AndroidViewModel(application) {
                     heistsCompleted = st.player.heistsCompleted + 1
                 ),
                 unboxedCrates = st.unboxedCrates + bonusCrates,
+                activeCutscene = heistScene ?: st.activeCutscene,
+                extraSim = st.extraSim.copy(seenCutscenesCsv = seenSet.joinToString(",")),
                 toastMessage = buildString {
                     append("SOYGUN BAŞARILI! +$finalLoot Altın ganimet (${getaway.title} kaçışı)")
                     if (bonusCrates.isNotEmpty()) append(" + Dükkanda 1 Egzotik Kutu!")
+                    append(" • Aranma: ${newWanted}⭐")
+                }
+            )
+        }
+        dirtySave = true
+    }
+
+    fun completeTacticalHeist(targetId: String, stealthBonusPct: Int, perfectPins: Boolean) {
+        val s = liveRenderState
+        val target = WorldActivitiesCatalog.heistTargets.firstOrNull { it.id == targetId } ?: return
+        val ownedTools = s.player.ownedToolsCsv.split(",").filter { it.isNotBlank() }.toSet()
+        val hasThermite = HeistToolType.THERMITE.name in ownedTools
+        val hasJammer = HeistToolType.JAMMER.name in ownedTools
+        val ownedVeh = parseOwnedVehicles(s.player.ownedVehiclesCsv)
+        val getaway = s.player.activeVehicle.takeIf { it != VehicleType.NONE }
+            ?: ownedVeh.maxByOrNull { it.speedMps }
+            ?: VehicleType.NONE
+
+        val speedBonus = (getaway.speedMps / 25f).coerceIn(0f, 0.35f)
+        val thermiteMult = if (hasThermite) 1.22f else 1.0f
+        val perfectMult = if (perfectPins) 1.25f else 1.0f
+        val stealthMult = 1f + (stealthBonusPct.coerceIn(0, 100) / 250f)
+        val baseLoot = Random.nextInt(target.minLootGold, target.maxLootGold + 1)
+        val finalLoot = (baseLoot * (1f + speedBonus) * thermiteMult * perfectMult * stealthMult).roundToInt()
+
+        val rawStarGain = if (stealthBonusPct >= 85) (target.wantedStarsAdd - 1).coerceAtLeast(0) else target.wantedStarsAdd
+        val starGain = if (hasJammer && rawStarGain > 1) rawStarGain - 1 else rawStarGain
+        val newWanted = (s.player.wantedLevel + starGain).coerceIn(0, 5)
+
+        val bonusCrates = if (target.grantsExoticCrate) {
+            val isBird = Random.nextBoolean()
+            val exoticSpecies = if (isBird) {
+                listOf("sun_conure", "lorikeet", "african_grey", "cockatoo", "scarlet_macaw").random()
+            } else {
+                listOf("axolotl", "discus", "flowerhorn", "koi", "arowana").random()
+            }
+            val morphOrVar = if (isBird) SpeciesCatalog.birdMorphs.random().id else SpeciesCatalog.fishVariants.random().id
+            val label = if (isBird) SpeciesCatalog.birdById(exoticSpecies).name else SpeciesCatalog.fishById(exoticSpecies).name
+            listOf(
+                CargoCrateItem(
+                    id = "heist_crate_${System.currentTimeMillis()}",
+                    label = "Ganimet: $label",
+                    payloadKind = CratePayloadKind.CREATURE,
+                    deliveryCode = "0000",
+                    kind = if (isBird) CreatureKind.BIRD else CreatureKind.FISH,
+                    speciesId = exoticSpecies,
+                    morphOrVariantId = morphOrVar,
+                    targetHabitatId = 0L,
+                    forSale = true,
+                    targetZone = WorldZone.SHOP,
+                    worldX = 3.2f + Random.nextFloat() * 3.0f,
+                    worldZ = -1.6f,
+                    needsCourierCode = false
+                )
+            )
+        } else emptyList()
+
+        soundEngine.playVaultDrill()
+        soundEngine.playCoinChime()
+        particles.spawnBurst3D(s.playerX, s.playerFloorY + 1.4f, s.playerZ, 24, Color(0xFFFFD54F), kind = 4)
+        mutateState { st ->
+            val seenSet = st.extraSim.seenCutscenesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+            val heistScene = if ("heist_breach" !in seenSet) {
+                seenSet += "heist_breach"
+                com.example.game.model.CutsceneCatalog.byId("heist_breach")?.let {
+                    com.example.game.model.ActiveCutsceneState(def = it)
+                }
+            } else null
+            val nextXp = st.player.xp + 75
+            st.copy(
+                player = st.player.copy(
+                    gold = st.player.gold + finalLoot,
+                    xp = nextXp,
+                    level = (1 + nextXp / 180).coerceAtLeast(st.player.level),
+                    wantedLevel = newWanted,
+                    heistsCompleted = st.player.heistsCompleted + 1
+                ),
+                unboxedCrates = st.unboxedCrates + bonusCrates,
+                activeCutscene = heistScene ?: st.activeCutscene,
+                extraSim = st.extraSim.copy(seenCutscenesCsv = seenSet.joinToString(",")),
+                toastMessage = buildString {
+                    append("TAKTİK SOYGUN TAMAMLANDI! +%$stealthBonusPct Gizlilik • +$finalLoot Altın")
+                    if (bonusCrates.isNotEmpty()) append(" + Egzotik Kutu!")
                     append(" • Aranma: ${newWanted}⭐")
                 }
             )

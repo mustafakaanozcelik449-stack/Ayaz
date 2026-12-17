@@ -81,6 +81,8 @@ import com.example.game.engine.ActivePanel
 import com.example.game.engine.WorldUiState
 import com.example.game.engine.WorldViewModel
 import com.example.game.model.CityAndChainCatalog
+import com.example.game.model.PoliceAndBankCatalog
+import com.example.game.model.PoliceRankTier
 import com.example.game.model.VehicleCategory
 import com.example.game.model.VehicleType
 import com.example.ui.theme.AlertCrimson
@@ -631,13 +633,23 @@ fun PoliceStationComplaintSheet(
 ) {
     BackHandler { onDismiss() }
 
+    var policeTab by remember { mutableIntStateOf(0) }
     val coatOptions = remember { listOf("Siyah Mont", "Kırmızı Ceket", "Lacivert Parka", "Yeşil Kapüşonlu") }
     val accOptions = remember { listOf("Siyah Göz Maskesi", "Bere Şapka", "Güneş Gözlüğü", "Sırt Çantası") }
     val dirOptions = remember { listOf("Sahil İskelesi Yönü", "Batı Karakol Bulvarı", "Doğu Oto Galeri Yönü") }
+    val plateOptions = remember { listOf("34-KRS", "06-VLT", "35-MRN") }
+    val routeOptions = remember { listOf("Doğu Limanı", "Kuzey Bulvarı", "Batı Garajı") }
 
     val selectedCoat = remember { mutableStateMapOf<String, String>() }
     val selectedAcc = remember { mutableStateMapOf<String, String>() }
     val selectedDir = remember { mutableStateMapOf<String, String>() }
+    val cctvCoat = remember { mutableStateMapOf<String, String>() }
+    val cctvPlate = remember { mutableStateMapOf<String, String>() }
+    val cctvRoute = remember { mutableStateMapOf<String, String>() }
+
+    val rank = remember(state.extraSim.policePoints) {
+        PoliceRankTier.forPoints(state.extraSim.policePoints)
+    }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -683,15 +695,15 @@ fun PoliceStationComplaintSheet(
                         }
                         Column {
                             Text(
-                                text = "Polis Karakolu • Komiser Kaya",
+                                text = "Polis Karakolu • ${rank.title}",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Kaçan hırsızın eşkal bilgilerini ver! Polis zamanla yakalayınca çalınanın %50'sini al.",
+                                text = "Puan: ${state.extraSim.policePoints} • Devriye Prim +%${rank.bonusPct} • CCTV Çözülen: ${state.extraSim.cctvSolvedCount}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f)
+                                color = Color.White.copy(alpha = 0.90f)
                             )
                         }
                     }
@@ -704,149 +716,333 @@ fun PoliceStationComplaintSheet(
                 }
             }
 
-            if (state.escapedThiefCases.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Kayıtlı Kaçan Hırsız Dosyası Yok", fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Bir hırsızı elinden kaçırırsan hemen buraya gelip mont rengini, aksesuarını ve kaçış yönünü bildir. Doğru bilgi polisin aramasını hızlandırır!",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            } else {
-                state.escapedThiefCases.reversed().forEach { c ->
-                    val refund = WorldViewModel.computePoliceRecoveryGold(c.stolenGold)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = when {
-                            c.capturedByPolice && !c.claimedReward -> LeafEmerald.copy(alpha = 0.14f)
-                            c.claimedReward -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                1.dp,
-                                if (c.capturedByPolice && !c.claimedReward) LeafEmerald else Color.Transparent,
-                                RoundedCornerShape(16.dp)
-                            )
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = policeTab == 0,
+                    onClick = { policeTab = 0 },
+                    label = { Text("Eşkal & Şikayet (${state.escapedThiefCases.size})") },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("police_tab_reports")
+                )
+                FilterChip(
+                    selected = policeTab == 1,
+                    onClick = { policeTab = 1 },
+                    label = { Text("Devriye (${state.extraSim.patrolsCompleted})") },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("police_tab_patrol")
+                )
+                FilterChip(
+                    selected = policeTab == 2,
+                    onClick = { policeTab = 2 },
+                    label = { Text("CCTV İncele (${state.extraSim.cctvSolvedCount})") },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("police_tab_cctv")
+                )
+                FilterChip(
+                    selected = policeTab == 3,
+                    onClick = { policeTab = 3 },
+                    label = { Text("Kamu & Yediemin") },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("police_tab_service")
+                )
+            }
+
+            when (policeTab) {
+                0 -> {
+                    if (state.escapedThiefCases.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Kayıtlı Kaçan Hırsız Dosyası Yok", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Bir hırsızı elinden kaçırırsan hemen buraya gelip mont rengini, aksesuarını ve kaçış yönünü bildir. Doğru bilgi polisin aramasını hızlandırır!",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    } else {
+                        state.escapedThiefCases.reversed().forEach { c ->
+                            val refund = WorldViewModel.computePoliceRecoveryGold(c.stolenGold)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = when {
+                                    c.capturedByPolice && !c.claimedReward -> LeafEmerald.copy(alpha = 0.14f)
+                                    c.claimedReward -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        1.dp,
+                                        if (c.capturedByPolice && !c.claimedReward) LeafEmerald else Color.Transparent,
+                                        RoundedCornerShape(16.dp)
+                                    )
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Şüpheli: ${c.thiefName}", fontWeight = FontWeight.Bold)
-                                    val lossText = buildString {
-                                        if (c.stolenGold > 0) append("Çalınan: ${c.stolenGold} Altın (Polis payı %50: $refund Altın)")
-                                        if (c.stolenCreatureName.isNotBlank()) {
-                                            if (isNotEmpty()) append(" • ")
-                                            append("Hayvan: ${c.stolenCreatureName}")
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Şüpheli: ${c.thiefName}", fontWeight = FontWeight.Bold)
+                                            val lossText = buildString {
+                                                if (c.stolenGold > 0) append("Çalınan: ${c.stolenGold} Altın (Polis payı %50: $refund Altın)")
+                                                if (c.stolenCreatureName.isNotBlank()) {
+                                                    if (isNotEmpty()) append(" • ")
+                                                    append("Hayvan: ${c.stolenCreatureName}")
+                                                }
+                                            }
+                                            Text(lossText, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
-                                    Text(lossText, style = MaterialTheme.typography.bodySmall)
+
+                                    when {
+                                        !c.reportedToPolice -> {
+                                            val coatGuess = selectedCoat[c.id] ?: coatOptions.first()
+                                            val accGuess = selectedAcc[c.id] ?: accOptions.first()
+                                            val dirGuess = selectedDir[c.id] ?: dirOptions.first()
+
+                                            Text("1. Hırsızın Mont / Ceket Rengi:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                coatOptions.forEach { opt ->
+                                                    FilterChip(
+                                                        selected = coatGuess == opt,
+                                                        onClick = { selectedCoat[c.id] = opt },
+                                                        label = { Text(opt) }
+                                                    )
+                                                }
+                                            }
+
+                                            Text("2. Dikkat Çeken Aksesuar:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                accOptions.forEach { opt ->
+                                                    FilterChip(
+                                                        selected = accGuess == opt,
+                                                        onClick = { selectedAcc[c.id] = opt },
+                                                        label = { Text(opt) }
+                                                    )
+                                                }
+                                            }
+
+                                            Text("3. Kaçtığı Yön:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                dirOptions.forEach { opt ->
+                                                    FilterChip(
+                                                        selected = dirGuess == opt,
+                                                        onClick = { selectedDir[c.id] = opt },
+                                                        label = { Text(opt) }
+                                                    )
+                                                }
+                                            }
+
+                                            Button(
+                                                onClick = { vm.submitThiefComplaint(c.id, coatGuess, accGuess, dirGuess) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("submit_complaint_${c.id}")
+                                            ) {
+                                                Text("Şikayetçi Ol & Polis Aramasını Başlat")
+                                            }
+                                        }
+
+                                        !c.capturedByPolice -> {
+                                            val pct = (c.searchProgress * 100f).roundToInt().coerceIn(0, 99)
+                                            Text(
+                                                text = "Polis Devriyesi Arıyor (${c.clueAccuracy}/3 eşkal doğru) — %$pct",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = LagoonTeal,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            LinearProgressIndicator(
+                                                progress = { c.searchProgress.coerceIn(0f, 1f) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(8.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                            )
+                                        }
+
+                                        !c.claimedReward -> {
+                                            Text(
+                                                text = "Hırsız Yakalandı! Çalınan paranın yarısı ($refund Altın)${if (c.stolenCreatureName.isNotBlank()) " ve '${c.stolenCreatureName}'" else ""} karakolda hazır.",
+                                                color = LeafEmerald,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Button(
+                                                onClick = { vm.claimPoliceRecovery(c.id) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = LeafEmerald),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("claim_recovery_${c.id}")
+                                            ) {
+                                                Text("%50 Geri Ödemeyi Teslim Al (+$refund Altın)")
+                                            }
+                                        }
+
+                                        else -> {
+                                            Text(
+                                                text = "Dosya Kapandı • $refund Altın (%50 pay) teslim alındı.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
+                        }
+                    }
+                }
 
-                            when {
-                                !c.reportedToPolice -> {
-                                    val coatGuess = selectedCoat[c.id] ?: coatOptions.first()
-                                    val accGuess = selectedAcc[c.id] ?: accOptions.first()
-                                    val dirGuess = selectedDir[c.id] ?: dirOptions.first()
+                1 -> {
+                    val activeId = state.activePatrolMissionId
+                    if (activeId != null) {
+                        val activeDef = PoliceAndBankCatalog.patrolMissions.firstOrNull { it.id == activeId }
+                        val remSec = state.patrolTimerSec.roundToInt().coerceAtLeast(0)
+                        val frac = if (activeDef != null && activeDef.durationSec > 0) {
+                            1f - (state.patrolTimerSec / activeDef.durationSec.toFloat()).coerceIn(0f, 1f)
+                        } else 0.5f
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = LagoonTeal.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, LagoonTeal, RoundedCornerShape(16.dp))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Aktif Devriye: ${activeDef?.title ?: activeId}", fontWeight = FontWeight.Bold, color = LagoonTeal)
+                                Text("Kalan Süre: ${remSec}sn • Bölge: ${activeDef?.district ?: "Şehir"}")
+                                LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
+                            }
+                        }
+                    }
 
-                                    Text("1. Hırsızın Mont / Ceket Rengi:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        coatOptions.forEach { opt ->
-                                            FilterChip(
-                                                selected = coatGuess == opt,
-                                                onClick = { selectedCoat[c.id] = opt },
-                                                label = { Text(opt) }
-                                            )
-                                        }
-                                    }
-
-                                    Text("2. Dikkat Çeken Aksesuar:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        accOptions.forEach { opt ->
-                                            FilterChip(
-                                                selected = accGuess == opt,
-                                                onClick = { selectedAcc[c.id] = opt },
-                                                label = { Text(opt) }
-                                            )
-                                        }
-                                    }
-
-                                    Text("3. Kaçtığı Yön:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        dirOptions.forEach { opt ->
-                                            FilterChip(
-                                                selected = dirGuess == opt,
-                                                onClick = { selectedDir[c.id] = opt },
-                                                label = { Text(opt) }
-                                            )
-                                        }
-                                    }
-
-                                    Button(
-                                        onClick = { vm.submitThiefComplaint(c.id, coatGuess, accGuess, dirGuess) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("submit_complaint_${c.id}")
-                                    ) {
-                                        Text("Şikayetçi Ol & Polis Aramasını Başlat")
-                                    }
+                    Text("Fahri Devriye Görevleri (Rütbene göre +%${rank.bonusPct} ek prim):", fontWeight = FontWeight.Bold)
+                    PoliceAndBankCatalog.patrolMissions.forEach { m ->
+                        val payout = (m.rewardGold * (1f + rank.bonusPct / 100f)).roundToInt()
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(m.title, fontWeight = FontWeight.Bold)
+                                    Text("${m.district} • ${m.durationSec}sn", style = MaterialTheme.typography.bodySmall)
+                                    Text(m.description, style = MaterialTheme.typography.bodySmall)
+                                    Text("Ödül: +$payout Altın • +${m.policePoints} Puan", color = LeafEmerald, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 }
-
-                                !c.capturedByPolice -> {
-                                    val pct = (c.searchProgress * 100f).roundToInt().coerceIn(0, 99)
-                                    Text(
-                                        text = "Polis Devriyesi Arıyor (${c.clueAccuracy}/3 eşkal doğru) — %$pct",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = LagoonTeal,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { c.searchProgress.coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                    )
+                                Button(
+                                    enabled = activeId == null,
+                                    onClick = { vm.startPatrolMission(m.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("start_patrol_${m.id}")
+                                ) {
+                                    Text(if (activeId == m.id) "Devriyede" else "Başla")
                                 }
+                            }
+                        }
+                    }
+                }
 
-                                !c.claimedReward -> {
-                                    Text(
-                                        text = "Hırsız Yakalandı! Çalınan paranın yarısı ($refund Altın)${if (c.stolenCreatureName.isNotBlank()) " ve '${c.stolenCreatureName}'" else ""} karakolda hazır.",
-                                        color = LeafEmerald,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Button(
-                                        onClick = { vm.claimPoliceRecovery(c.id) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = LeafEmerald),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("claim_recovery_${c.id}")
-                                    ) {
-                                        Text("%50 Geri Ödemeyi Teslim Al (+$refund Altın)")
-                                    }
+                2 -> {
+                    Text("Güvenlik Kamerası (CCTV) Kanıt Masası — İpucunu okuyup mont, plaka ve kaçış yönünü eşleştir!", style = MaterialTheme.typography.bodySmall)
+                    PoliceAndBankCatalog.cctvTemplates.forEach { cctv ->
+                        val cGuess = cctvCoat[cctv.id] ?: coatOptions.first()
+                        val pGuess = cctvPlate[cctv.id] ?: plateOptions.first()
+                        val rGuess = cctvRoute[cctv.id] ?: routeOptions.first()
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${cctv.cameraZone} (${cctv.timestampLabel})", fontWeight = FontWeight.Bold)
+                                    Text("+${cctv.stolenValueGold} Altın", color = HoneyAmber, fontWeight = FontWeight.Bold)
                                 }
-
-                                else -> {
+                                Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF102027), modifier = Modifier.fillMaxWidth()) {
                                     Text(
-                                        text = "Dosya Kapandı • $refund Altın (%50 pay) teslim alındı.",
+                                        text = cctv.hintText,
+                                        color = Color(0xFF80DEEA),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        modifier = Modifier.padding(10.dp)
                                     )
+                                }
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    coatOptions.take(3).forEach { opt ->
+                                        FilterChip(selected = cGuess == opt, onClick = { cctvCoat[cctv.id] = opt }, label = { Text(opt) })
+                                    }
+                                }
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    plateOptions.forEach { opt ->
+                                        FilterChip(selected = pGuess == opt, onClick = { cctvPlate[cctv.id] = opt }, label = { Text(opt) })
+                                    }
+                                }
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    routeOptions.forEach { opt ->
+                                        FilterChip(selected = rGuess == opt, onClick = { cctvRoute[cctv.id] = opt }, label = { Text(opt) })
+                                    }
+                                }
+                                Button(
+                                    onClick = { vm.submitCctvEvidence(cctv.id, cGuess, pGuess, rGuess) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = LeafEmerald),
+                                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("submit_cctv_${cctv.id}")
+                                ) {
+                                    Text("Kanıtları Savcılığa Sun")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (state.player.wantedLevel > 0 || state.player.policeFineDue > 0) AlertCrimson.copy(alpha = 0.12f) else LeafEmerald.copy(alpha = 0.12f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Kamu Hizmeti & Sicil Affı", fontWeight = FontWeight.Bold)
+                            Text("Mevcut Aranma: ${state.player.wantedLevel}⭐ • Trafik / Polis Cezası: ${state.player.policeFineDue} Altın")
+                            Button(
+                                onClick = { vm.doCommunityService() },
+                                colors = ButtonDefaults.buttonColors(containerColor = LagoonTeal),
+                                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("community_service_btn")
+                            ) {
+                                Text("Kamu Hizmeti Yap (-1⭐ & -90 Altın Ceza Affı)")
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Yediemin Otoparkı", fontWeight = FontWeight.Bold)
+                            val imp = state.extraSim.impoundedVehicle
+                            if (imp.isBlank()) {
+                                Text("Yediemine çekilmiş aracın yok.", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                val fee = if (state.extraSim.hasInsurancePolicy) 40 else 140
+                                Text("Bağlanan Araç: $imp • Çıkış Ücreti: $fee Altın ${if (state.extraSim.hasInsurancePolicy) "(Sigorta İndirimli)" else ""}")
+                                Button(
+                                    onClick = { vm.recoverImpoundedVehicle() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = HoneyAmber),
+                                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("recover_impound_btn")
+                                ) {
+                                    Text("Aracı Yedieminden Teslim Al ($fee Altın)")
                                 }
                             }
                         }

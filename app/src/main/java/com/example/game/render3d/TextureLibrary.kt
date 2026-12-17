@@ -33,7 +33,9 @@ enum class TexSlot {
     FOLIAGE,
     SHOP_ART,
     BIRD_POSTER,
-    FISH_POSTER
+    FISH_POSTER,
+    SKIN,
+    METAL_PANEL
 }
 
 class TextureLibrary(private val context: Context) {
@@ -58,6 +60,8 @@ class TextureLibrary(private val context: Context) {
         uploadBitmap(TexSlot.SHOP_ART, createShopArtBitmap(), mipmap = true)
         uploadBitmap(TexSlot.BIRD_POSTER, createFallbackBirdPosterBitmap(), mipmap = true)
         uploadBitmap(TexSlot.FISH_POSTER, createFallbackFishPosterBitmap(), mipmap = true)
+        uploadBitmap(TexSlot.SKIN, createSkinBitmap(), mipmap = true)
+        uploadBitmap(TexSlot.METAL_PANEL, createMetalPanelBitmap(), mipmap = true)
         lastBoundSlot = null
     }
 
@@ -129,7 +133,7 @@ class TextureLibrary(private val context: Context) {
     }
 
     private fun createWaterBitmap(): Bitmap {
-        val size = 128
+        val size = 256
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val pixels = IntArray(size * size)
         val invSize = 6.28318f / size.toFloat()
@@ -137,17 +141,18 @@ class TextureLibrary(private val context: Context) {
             val v = y * invSize
             val cos2v = cos(v * 2f)
             val v3 = v * 3f
-            val v4 = v * 4f
+            val v5 = v * 5f
             val rowOff = y * size
             for (x in 0 until size) {
                 val u = x * invSize
                 val w1 = sin(u * 3f + cos2v) * cos(v3 - sin(u * 2f))
-                val w2 = sin(u * 6f - v4) * 0.45f
-                val caustic = ((w1 + w2) * 0.35f + 0.5f).coerceIn(0f, 1f)
-                val crest = if (caustic > 0.72f) (caustic - 0.72f) * 3.5f else 0f
-                val r = (28 + caustic * 54 + crest * 70).toInt().coerceIn(0, 255)
-                val g = (146 + caustic * 66 + crest * 45).toInt().coerceIn(0, 255)
-                val b = (186 + caustic * 54 + crest * 30).toInt().coerceIn(0, 255)
+                val w2 = sin(u * 7f - v5) * 0.42f
+                val w3 = cos(u * 11f + v * 9f) * 0.22f
+                val caustic = ((w1 + w2 + w3) * 0.34f + 0.52f).coerceIn(0f, 1f)
+                val ridge = if (caustic > 0.70f) ((caustic - 0.70f) * 3.2f).coerceIn(0f, 1f) else 0f
+                val r = (20 + caustic * 52 + ridge * 88).toInt().coerceIn(0, 255)
+                val g = (138 + caustic * 72 + ridge * 55).toInt().coerceIn(0, 255)
+                val b = (182 + caustic * 58 + ridge * 38).toInt().coerceIn(0, 255)
                 pixels[rowOff + x] = Color.rgb(r, g, b)
             }
         }
@@ -156,19 +161,21 @@ class TextureLibrary(private val context: Context) {
     }
 
     private fun createAsphaltBitmap(): Bitmap {
-        val size = 128
+        val size = 256
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val pixels = IntArray(size * size)
         val rng = Random(42)
         val invSizePi2 = 6.28318f / size.toFloat()
         for (y in 0 until size) {
-            val wear = 1f - 0.08f * kotlin.math.abs(sin(y * invSizePi2))
+            val wear = 1f - 0.10f * kotlin.math.abs(sin(y * invSizePi2))
+            val macroY = sin(y * invSizePi2 * 3f) * 3.5f
             val rowOff = y * size
             for (x in 0 until size) {
-                val grain = rng.nextInt(-10, 11)
-                val speckle = if (rng.nextInt(18) == 0) rng.nextInt(8, 22) else 0
-                val base = ((68 + grain + speckle) * wear).toInt().coerceIn(38, 120)
-                pixels[rowOff + x] = Color.rgb(base, base + 2, base + 6)
+                val macroX = cos(x * invSizePi2 * 4f) * 3.5f
+                val grain = rng.nextInt(-13, 14)
+                val aggregate = if (rng.nextInt(14) == 0) rng.nextInt(10, 26) else if (rng.nextInt(22) == 0) -12 else 0
+                val base = ((66 + grain + aggregate + macroX + macroY) * wear).toInt().coerceIn(34, 128)
+                pixels[rowOff + x] = Color.rgb(base, (base + 2).coerceAtMost(255), (base + 7).coerceAtMost(255))
             }
         }
         bmp.setPixels(pixels, 0, size, 0, 0, size, size)
@@ -182,7 +189,7 @@ class TextureLibrary(private val context: Context) {
         val bgPaint = Paint().apply {
             shader = LinearGradient(
                 0f, 0f, 0f, size.toFloat(),
-                intArrayOf(Color.rgb(112, 224, 238), Color.rgb(28, 134, 152), Color.rgb(12, 68, 86)),
+                intArrayOf(Color.rgb(122, 232, 245), Color.rgb(26, 138, 158), Color.rgb(10, 62, 82)),
                 null,
                 Shader.TileMode.CLAMP
             )
@@ -190,27 +197,27 @@ class TextureLibrary(private val context: Context) {
         canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
         val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
-                0f, 0f, 0f, size * 0.8f,
-                intArrayOf(Color.argb(65, 220, 255, 255), Color.argb(0, 220, 255, 255)),
+                0f, 0f, 0f, size * 0.85f,
+                intArrayOf(Color.argb(78, 230, 255, 255), Color.argb(0, 220, 255, 255)),
                 null,
                 Shader.TileMode.CLAMP
             )
         }
-        for (i in 0..4) {
+        for (i in 0..5) {
             val path = Path().apply {
-                val x = 24f + i * 52f
+                val x = 18f + i * 44f
                 moveTo(x, 0f)
-                lineTo(x + 22f, 0f)
-                lineTo(x + 56f, 200f)
-                lineTo(x + 12f, 200f)
+                lineTo(x + 20f, 0f)
+                lineTo(x + 58f, 212f)
+                lineTo(x + 8f, 212f)
                 close()
             }
             canvas.drawPath(path, rayPaint)
         }
-        val plantPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(135, 18, 102, 64) }
-        for (i in 0..9) {
-            val px = i * 28f + 8f
-            canvas.drawOval(px - 10f, 118f, px + 14f, 260f, plantPaint)
+        val plantPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(145, 16, 108, 66) }
+        for (i in 0..10) {
+            val px = i * 26f + 6f
+            canvas.drawOval(px - 10f, 114f, px + 14f, 260f, plantPaint)
         }
         return bmp
     }
@@ -219,36 +226,43 @@ class TextureLibrary(private val context: Context) {
         val size = 256
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val canvas = Canvas(bmp)
-        canvas.drawColor(Color.rgb(246, 246, 246))
+        canvas.drawColor(Color.rgb(242, 244, 247))
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(16, 255, 255, 255)
+            color = Color.argb(34, 255, 255, 255)
+            style = Paint.Style.FILL
+        }
+        val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(22, 0, 12, 28)
             style = Paint.Style.FILL
         }
         val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(28, 0, 0, 0)
+            color = Color.argb(46, 0, 14, 28)
             style = Paint.Style.STROKE
-            strokeWidth = 2.0f
+            strokeWidth = 1.5f
         }
         val shaft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(54, 255, 255, 255)
+            color = Color.argb(88, 255, 255, 255)
             style = Paint.Style.STROKE
-            strokeWidth = 1.6f
+            strokeWidth = 1.4f
         }
         val barb = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(18, 0, 0, 0)
+            color = Color.argb(30, 0, 10, 20)
             style = Paint.Style.STROKE
-            strokeWidth = 1.1f
+            strokeWidth = 0.9f
         }
-        for (row in -1..12) {
-            val y = row * 22f
-            val xOff = if (row % 2 == 0) 0f else 18f
-            for (col in -1..8) {
-                val x = col * 36f + xOff
-                canvas.drawOval(x + 2f, y - 14f, x + 34f, y + 26f, fillPaint)
-                canvas.drawArc(x, y - 14f, x + 36f, y + 26f, 18f, 144f, false, rim)
-                canvas.drawLine(x + 18f, y - 8f, x + 18f, y + 22f, shaft)
-                canvas.drawLine(x + 18f, y + 2f, x + 6f, y + 12f, barb)
-                canvas.drawLine(x + 18f, y + 2f, x + 30f, y + 12f, barb)
+        for (row in -1..22) {
+            val y = row * 12f
+            val xOff = if (row % 2 == 0) 0f else 11f
+            for (col in -1..14) {
+                val x = col * 22f + xOff
+                canvas.drawOval(x + 1f, y - 6f, x + 21f, y + 16f, shadePaint)
+                canvas.drawOval(x + 2f, y - 7f, x + 20f, y + 14f, fillPaint)
+                canvas.drawArc(x + 1f, y - 7f, x + 21f, y + 15f, 16f, 148f, false, rim)
+                canvas.drawLine(x + 11f, y - 5f, x + 11f, y + 13f, shaft)
+                canvas.drawLine(x + 11f, y - 1f, x + 4f, y + 5f, barb)
+                canvas.drawLine(x + 11f, y - 1f, x + 18f, y + 5f, barb)
+                canvas.drawLine(x + 11f, y + 4f, x + 4f, y + 10f, barb)
+                canvas.drawLine(x + 11f, y + 4f, x + 18f, y + 10f, barb)
             }
         }
         return bmp
@@ -258,28 +272,96 @@ class TextureLibrary(private val context: Context) {
         val size = 256
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val canvas = Canvas(bmp)
-        canvas.drawColor(Color.rgb(242, 247, 252))
+        canvas.drawColor(Color.rgb(234, 242, 248))
         val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(46, 0, 26, 52)
+            color = Color.argb(66, 0, 26, 52)
             style = Paint.Style.STROKE
-            strokeWidth = 2.1f
+            strokeWidth = 1.4f
         }
         val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(30, 255, 255, 255)
+            color = Color.argb(46, 255, 255, 255)
             style = Paint.Style.FILL
         }
         val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(95, 255, 255, 255)
+            color = Color.argb(135, 255, 255, 255)
             style = Paint.Style.FILL
         }
-        for (row in -1..12) {
-            val y = row * 20f
-            val xOff = if (row % 2 == 0) 0f else 13f
-            for (col in -1..11) {
-                val x = col * 26f + xOff
-                canvas.drawOval(x + 2f, y + 2f, x + 24f, y + 22f, inner)
-                canvas.drawArc(x, y, x + 26f, y + 24f, 15f, 150f, false, rim)
-                canvas.drawCircle(x + 11f, y + 9f, 3.2f, shine)
+        val ridge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(26, 0, 32, 64)
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+        }
+        for (row in -1..24) {
+            val y = row * 11f
+            val xOff = if (row % 2 == 0) 0f else 8f
+            for (col in -1..18) {
+                val x = col * 16f + xOff
+                canvas.drawOval(x + 1f, y + 1f, x + 15f, y + 13f, inner)
+                canvas.drawArc(x, y, x + 16f, y + 14f, 12f, 156f, false, rim)
+                canvas.drawLine(x + 4f, y + 7f, x + 12f, y + 7f, ridge)
+                canvas.drawCircle(x + 6.5f, y + 5f, 2.2f, shine)
+            }
+        }
+        return bmp
+    }
+
+    private fun createSkinBitmap(): Bitmap {
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+        val pixels = IntArray(size * size)
+        val rng = Random(314)
+        for (y in 0 until size) {
+            val cy = cos(y * 0.15f)
+            val rowOff = y * size
+            for (x in 0 until size) {
+                val mottle = (sin(x * 0.14f) * cy * 3.5f).toInt()
+                val pore = rng.nextInt(-5, 6)
+                val warm = rng.nextInt(-2, 4)
+                val r = (248 + mottle + pore + warm).coerceIn(224, 255)
+                val g = (242 + mottle + pore).coerceIn(216, 255)
+                val b = (238 + mottle + pore - warm).coerceIn(210, 255)
+                pixels[rowOff + x] = Color.rgb(r, g, b)
+            }
+        }
+        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+        return bmp
+    }
+
+    private fun createMetalPanelBitmap(): Bitmap {
+        val size = 256
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.rgb(240, 243, 247))
+        val brush = Paint().apply {
+            color = Color.argb(12, 0, 10, 25)
+            strokeWidth = 1f
+        }
+        val rng = Random(808)
+        for (y in 0 until size step 2) {
+            if (rng.nextInt(3) == 0) {
+                canvas.drawLine(0f, y.toFloat(), size.toFloat(), y.toFloat(), brush)
+            }
+        }
+        val seamDark = Paint().apply {
+            color = Color.argb(42, 16, 28, 44)
+            strokeWidth = 1.6f
+        }
+        val seamHi = Paint().apply {
+            color = Color.argb(65, 255, 255, 255)
+            strokeWidth = 1.2f
+        }
+        val rivet = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(46, 20, 32, 48)
+            style = Paint.Style.FILL
+        }
+        for (p in intArrayOf(64, 192)) {
+            canvas.drawLine(p.toFloat(), 0f, p.toFloat(), size.toFloat(), seamDark)
+            canvas.drawLine(p + 1.5f, 0f, p + 1.5f, size.toFloat(), seamHi)
+            canvas.drawLine(0f, p.toFloat(), size.toFloat(), p.toFloat(), seamDark)
+            canvas.drawLine(0f, p + 1.5f, size.toFloat(), p + 1.5f, seamHi)
+            for (k in 16 until size step 32) {
+                canvas.drawCircle(p - 6f, k.toFloat(), 1.6f, rivet)
+                canvas.drawCircle(p + 7f, k.toFloat(), 1.6f, rivet)
             }
         }
         return bmp
@@ -294,10 +376,10 @@ class TextureLibrary(private val context: Context) {
             val cosY = cos(y * 0.12f)
             val rowOff = y * size
             for (x in 0 until size) {
-                val wave = (sin(x * 0.16f) * cosY * 4f).toInt()
-                val grain = rng.nextInt(-6, 7)
-                val v = (242 + wave + grain).coerceIn(215, 255)
-                pixels[rowOff + x] = Color.rgb(v, (v - 2).coerceAtLeast(210), (v - 6).coerceAtLeast(204))
+                val wave = (sin(x * 0.16f) * cosY * 5f).toInt()
+                val grain = rng.nextInt(-7, 8)
+                val v = (242 + wave + grain).coerceIn(212, 255)
+                pixels[rowOff + x] = Color.rgb(v, (v - 2).coerceAtLeast(208), (v - 6).coerceAtLeast(202))
             }
         }
         bmp.setPixels(pixels, 0, size, 0, 0, size, size)
@@ -305,45 +387,59 @@ class TextureLibrary(private val context: Context) {
     }
 
     private fun createFabricBitmap(): Bitmap {
-        val size = 128
+        val size = 256
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val canvas = Canvas(bmp)
-        canvas.drawColor(Color.rgb(238, 238, 240))
+        canvas.drawColor(Color.rgb(236, 238, 242))
         val warp = Paint().apply {
-            color = Color.argb(24, 0, 0, 0)
+            color = Color.argb(28, 0, 0, 0)
             strokeWidth = 2f
         }
         val weft = Paint().apply {
-            color = Color.argb(22, 255, 255, 255)
+            color = Color.argb(26, 255, 255, 255)
             strokeWidth = 2f
         }
-        for (i in 0 until size step 6) {
+        val twill = Paint().apply {
+            color = Color.argb(14, 0, 0, 0)
+            strokeWidth = 1.5f
+        }
+        for (i in 0 until size step 5) {
             canvas.drawLine(i.toFloat(), 0f, i.toFloat(), size.toFloat(), warp)
             canvas.drawLine(0f, i.toFloat(), size.toFloat(), i.toFloat(), weft)
+        }
+        for (d in -size until size * 2 step 10) {
+            canvas.drawLine(d.toFloat(), 0f, (d + size).toFloat(), size.toFloat(), twill)
         }
         return bmp
     }
 
     private fun createFoliageBitmap(): Bitmap {
-        val size = 128
+        val size = 256
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val canvas = Canvas(bmp)
-        canvas.drawColor(Color.rgb(220, 238, 214))
+        canvas.drawColor(Color.rgb(216, 238, 210))
+        val mottle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(30, 140, 200, 110)
+            style = Paint.Style.FILL
+        }
+        val rng = Random(77)
+        for (i in 0 until 26) {
+            canvas.drawCircle(rng.nextFloat() * size, rng.nextFloat() * size, 14f + rng.nextFloat() * 18f, mottle)
+        }
         val vein = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(55, 255, 255, 225)
-            strokeWidth = 3f
+            color = Color.argb(72, 255, 255, 225)
+            strokeWidth = 4f
             style = Paint.Style.STROKE
         }
         val darkVein = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(42, 18, 60, 24)
-            strokeWidth = 2f
+            color = Color.argb(48, 16, 62, 22)
+            strokeWidth = 2.4f
             style = Paint.Style.STROKE
         }
-        // Central leaf midrib & side veins
         canvas.drawLine(size * 0.5f, 0f, size * 0.5f, size.toFloat(), vein)
-        for (y in 20 until size step 28) {
-            canvas.drawLine(size * 0.5f, y.toFloat(), 16f, (y - 26).toFloat(), darkVein)
-            canvas.drawLine(size * 0.5f, y.toFloat(), size - 16f, (y - 26).toFloat(), darkVein)
+        for (y in 24 until size step 28) {
+            canvas.drawLine(size * 0.5f, y.toFloat(), 18f, (y - 34).toFloat(), darkVein)
+            canvas.drawLine(size * 0.5f, y.toFloat(), size - 18f, (y - 34).toFloat(), darkVein)
         }
         return bmp
     }

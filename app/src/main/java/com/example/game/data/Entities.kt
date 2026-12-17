@@ -219,5 +219,6 @@ data class PlayerStateEntity(
     val treasureChestsOpened: Int = 0,
     val hudLayoutJson: String = "",
     val combatStateJson: String = "",
+    val extraSimJson: String = "",
     val lastSavedMs: Long = System.currentTimeMillis()
 )

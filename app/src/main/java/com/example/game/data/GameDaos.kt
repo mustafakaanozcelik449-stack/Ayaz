@@ -135,7 +135,7 @@ interface PlayerStateDao {
         SandboxTileEntity::class,
         PlayerStateEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 @TypeConverters(GameConverters::class)

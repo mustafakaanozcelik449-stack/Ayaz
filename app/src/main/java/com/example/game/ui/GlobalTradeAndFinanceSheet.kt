@@ -320,6 +320,36 @@ fun GlobalTradeAndFinanceSheet(
                 }
 
                 1 -> {
+                    val creditScore = state.extraSim.creditScore
+                    val creditMul = 0.65f + (creditScore / 620f) * 0.55f
+                    val maxDebt = ((4000 + state.player.level * 1200) * creditMul).roundToInt()
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = LagoonTeal.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, LagoonTeal.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Banka Kredi Notu", fontWeight = FontWeight.Bold, color = LagoonTeal)
+                                Text("$creditScore / 900", fontWeight = FontWeight.ExtraBold, color = HoneyAmber)
+                            }
+                            LinearProgressIndicator(
+                                progress = { ((creditScore - 300) / 600f).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                            Text(
+                                text = "Kredi borcunu ödedikçe ve vadeli mevduat açtıkça limitin ($maxDebt Altın) artar.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = LeafEmerald.copy(alpha = 0.14f),
@@ -328,7 +358,7 @@ fun GlobalTradeAndFinanceSheet(
                             .border(1.dp, LeafEmerald.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Vadeli Tasarruf Hesabı (+%8 Günlük Faiz)", fontWeight = FontWeight.Bold, color = LeafEmerald)
+                            Text("Günlük Tasarruf Hesabı (+%8 Günlük Faiz)", fontWeight = FontWeight.Bold, color = LeafEmerald)
                             Text("Mevcut Birikim: ${state.player.bankSavings} Altın • Her yeni günde otomatik +%8 faiz eklenir.")
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -352,11 +382,57 @@ fun GlobalTradeAndFinanceSheet(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
+                        color = HoneyAmber.copy(alpha = 0.13f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, HoneyAmber.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Yüksek Getirili Vadeli Mevduat (CD)", fontWeight = FontWeight.Bold, color = SunlitTerracotta)
+                            if (state.extraSim.termDepositPrincipal > 0) {
+                                val matured = state.player.dayCount >= state.extraSim.termDepositMaturityDay
+                                val payout = (state.extraSim.termDepositPrincipal * (1f + state.extraSim.termDepositBonusPct / 100f)).roundToInt()
+                                Text(
+                                    text = "Anapara: ${state.extraSim.termDepositPrincipal} Altın (+%${state.extraSim.termDepositBonusPct} Prim → $payout Altın) • Vade Günü: ${state.extraSim.termDepositMaturityDay} (Bugün: ${state.player.dayCount})",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Button(
+                                    onClick = { vm.claimTermDeposit() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (matured) LeafEmerald else SunlitTerracotta),
+                                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("claim_cd_btn")
+                                ) {
+                                    Text(if (matured) "Vadesi Doldu — $payout Altın Çek!" else "Erken Boz (Anapara İadesi)")
+                                }
+                            } else {
+                                Text("Paranı 3 veya 7 gün kilitleyip dev bonus ve Kredi Notu (+12) kazan!", style = MaterialTheme.typography.bodySmall)
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { vm.openTermDeposit(500, 3, 28) },
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("open_cd_3d")
+                                    ) {
+                                        Text("500 Altın • 3 Gün (+%28)")
+                                    }
+                                    Button(
+                                        onClick = { vm.openTermDeposit(1200, 7, 65) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = SunlitTerracotta),
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("open_cd_7d")
+                                    ) {
+                                        Text("1200 Altın • 7 Gün (+%65)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
                         color = if (state.player.loanDebt > 0) AlertCrimson.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val maxDebt = 4000 + state.player.level * 1200
                             Text("Ticari İşletme Kredisi (Günlük %10 Faiz)", fontWeight = FontWeight.Bold)
                             Text("Güncel Borç: ${state.player.loanDebt} / $maxDebt Altın • Filo ve ticaret yatırımları için anında kredi kullan.")
                             Row(
@@ -391,6 +467,46 @@ fun GlobalTradeAndFinanceSheet(
                                     ) {
                                         Text("Borcu Kapat")
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Kapsamlı Trafik & Dükkan Sigortası", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (state.extraSim.hasInsurancePolicy) "AKTİF: Trafik kazası hasarlarını ve yediemin ücretini karşılar." else "Tek seferlik 350 Altın ile kaza ve yediemin koruması al.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Button(
+                                    onClick = { vm.toggleInsurancePolicy() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.extraSim.hasInsurancePolicy) AlertCrimson else LeafEmerald),
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("insurance_toggle_btn")
+                                ) {
+                                    Text(if (state.extraSim.hasInsurancePolicy) "İptal Et" else "350 Altın Al")
+                                }
+                            }
+                            Text(
+                                text = "Zırhlı Kiralık Kasa (Hırsızlara Karşı %100 Güvenli): ${state.extraSim.safeDepositGold} Altın",
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(onClick = { vm.depositSafeBox(250) }, modifier = Modifier.minimumInteractiveComponentSize().testTag("safe_dep_btn")) {
+                                    Text("Kasaya +250 Koy")
+                                }
+                                OutlinedButton(onClick = { vm.withdrawSafeBox(250) }, modifier = Modifier.minimumInteractiveComponentSize().testTag("safe_wdr_btn")) {
+                                    Text("Kasadan 250 Çek")
                                 }
                             }
                         }

@@ -65,6 +65,7 @@ import com.example.game.ui.AlbumAndQuestsSheet
 import com.example.game.ui.AuctionRivalsAndLeagueSheet
 import com.example.game.ui.BirdMiniGamesSheet
 import com.example.game.ui.BirdStageShowSheet
+import com.example.game.ui.CinematicCutsceneOverlay
 import com.example.game.ui.CombatArenaAndArsenalSheet
 import com.example.game.ui.ContestTrophyAndCatalogSheet
 import com.example.game.ui.CoralDiveSheet
@@ -202,8 +203,10 @@ class MainActivity : ComponentActivity() {
                         val onLookDelta = remember(worldViewModel) { { dYaw: Float, dPitch: Float -> worldViewModel.addLookDelta(dYaw, dPitch) } }
                         val onDismissPanel = remember(worldViewModel) { { worldViewModel.closePanel() } }
 
-                        BackHandler(enabled = state.activePanel != ActivePanel.NONE || state.hudEditMode) {
-                            if (state.activePanel != ActivePanel.NONE) {
+                        BackHandler(enabled = state.activeCutscene != null || state.activePanel != ActivePanel.NONE || state.hudEditMode) {
+                            if (state.activeCutscene != null) {
+                                worldViewModel.skipCutscene()
+                            } else if (state.activePanel != ActivePanel.NONE) {
                                 onDismissPanel()
                             } else if (state.hudEditMode) {
                                 worldViewModel.setHudEditMode(false)
@@ -254,13 +257,21 @@ class MainActivity : ComponentActivity() {
                             lookSensitivity = state.hudLayout.lookSensitivity
                         )
 
-                        WorldHudOverlay(
-                            state = state,
-                            vm = worldViewModel
-                        )
+                        val activeCutscene = state.activeCutscene
+                        if (activeCutscene != null) {
+                            CinematicCutsceneOverlay(
+                                cutscene = activeCutscene,
+                                onSkip = { worldViewModel.skipCutscene() }
+                            )
+                        } else {
+                            WorldHudOverlay(
+                                state = state,
+                                vm = worldViewModel
+                            )
+                        }
 
                         // Dim scrim when Simulator Tablet panel is open
-                        if (state.activePanel != ActivePanel.NONE) {
+                        if (activeCutscene == null && state.activePanel != ActivePanel.NONE) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -275,7 +286,7 @@ class MainActivity : ComponentActivity() {
 
                         // Centered Landscape Simulator Tablet Window
                         AnimatedVisibility(
-                            visible = state.activePanel != ActivePanel.NONE,
+                            visible = activeCutscene == null && state.activePanel != ActivePanel.NONE,
                             enter = fadeIn() + scaleIn(initialScale = 0.94f),
                             exit = fadeOut() + scaleOut(targetScale = 0.94f),
                             modifier = Modifier
@@ -336,6 +347,7 @@ class MainActivity : ComponentActivity() {
                                     onDismiss = onDismissPanel
                                 )
                                 ActivePanel.PIER_FISHING -> PierFishingSheet(
+                                    state = state,
                                     vm = worldViewModel,
                                     onDismiss = onDismissPanel
                                 )

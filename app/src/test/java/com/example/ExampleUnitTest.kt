@@ -1065,4 +1065,75 @@ class ExampleUnitTest {
         )
       }
   }
+
+  @Test
+  fun trafficPhysicsCutscenes120MAndFishingPoliceBank_validatesCleanly() {
+    // 1. Moving traffic knockback collision physics
+    val tm = com.example.game.model.CityTrafficManager
+    tm.stepTraffic(simTimeSec = 1.0f, dt = 0.05f, trafficScale = 1f)
+    val activePose = tm.poses.first { it.active && !it.stoppedAtLight }
+    val impact = tm.checkPlayerCollision(
+      px = activePose.x,
+      pz = activePose.z,
+      floorY = 0f,
+      isFlying = false,
+      playerMargin = 0.35f
+    )
+    assertTrue("Direct overlap with moving traffic vehicle must trigger impact", impact.hit)
+    assertTrue("Impact must impart strong knockback velocity", kotlin.math.hypot(impact.knockVx, impact.knockVz) > 5f)
+    val flyingSafe = tm.checkPlayerCollision(
+      px = activePose.x,
+      pz = activePose.z,
+      floorY = 8f,
+      isFlying = true,
+      playerMargin = 0.35f
+    )
+    assertFalse("Flying overhead must not collide with ground vehicles", flyingSafe.hit)
+
+    // 2. Cinematic Cutscene 3D spline evaluation
+    assertEquals(5, com.example.game.model.CutsceneCatalog.cutscenes.size)
+    val grand = com.example.game.model.CutsceneCatalog.byId("grand_opening")
+    val pStart = com.example.game.model.CutsceneCatalog.evaluateCameraPose(grand, 0f)
+    val pEnd = com.example.game.model.CutsceneCatalog.evaluateCameraPose(grand, grand.totalDurationSec)
+    assertEquals(0f, pStart.progress, 0.01f)
+    assertEquals(1f, pEnd.progress, 0.01f)
+    assertTrue(pStart.subtitle.isNotBlank())
+
+    // 3. 120,000,000+ zero-allocation procedural universe catalog
+    val uni = com.example.game.model.ProceduralUniverseCatalog
+    assertTrue(com.example.game.model.ProceduralUniverseCatalog.TOTAL_UNIVERSE_ITEMS >= 120_000_000L)
+    val e0 = uni.generateByIndex(0L)
+    val eHigh = uni.generateByIndex(119_999_999L)
+    assertNotEquals(e0.serialCode, eHigh.serialCode)
+    val page = uni.samplePage(page = 3, pageSize = 10, categoryFilter = com.example.game.model.ProceduralCategory.FISH_SUBSPECIES)
+    assertEquals(10, page.size)
+    assertTrue(page.all { it.category == com.example.game.model.ProceduralCategory.FISH_SUBSPECIES })
+
+    // 4. ExtraSimCodec round-trip + Police Rank + Fishing Bait/Hotspot
+    val sim = com.example.game.model.ExtraSimState(
+      creditScore = 785,
+      termDepositPrincipal = 1200,
+      termDepositMaturityDay = 10,
+      termDepositBonusPct = 65,
+      safeDepositGold = 900,
+      hasInsurancePolicy = true,
+      policePoints = 270,
+      patrolsCompleted = 5,
+      cctvSolvedCount = 3,
+      impoundedVehicle = "FAMILY_SEDAN",
+      bestFishWeightKg = 18.45f,
+      bestFishName = "Dev Koi",
+      seenCutscenesCsv = "grand_opening,first_flight"
+    )
+    val decoded = com.example.game.model.ExtraSimCodec.decode(com.example.game.model.ExtraSimCodec.encode(sim))
+    assertEquals(785, decoded.creditScore)
+    assertEquals(1200, decoded.termDepositPrincipal)
+    assertTrue(decoded.hasInsurancePolicy)
+    assertEquals(270, decoded.policePoints)
+    assertEquals(18.45f, decoded.bestFishWeightKg, 0.01f)
+    assertEquals("Dev Koi", decoded.bestFishName)
+    assertEquals(com.example.game.model.PoliceRankTier.CHIEF_INSPECTOR, com.example.game.model.PoliceRankTier.forPoints(270))
+    assertTrue(com.example.game.model.FishingHotspot.DEEP_CHANNEL.weightBonusMul > com.example.game.model.FishingHotspot.PIER_SHALLOWS.weightBonusMul)
+    assertTrue(com.example.game.model.FishingBaitType.GOLDEN_SPOON.rarityBonus > com.example.game.model.FishingBaitType.BREAD_DOUGH.rarityBonus)
+  }
 }

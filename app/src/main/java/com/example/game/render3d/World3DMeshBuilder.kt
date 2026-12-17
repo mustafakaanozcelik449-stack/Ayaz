@@ -21,6 +21,9 @@ object MatId {
     const val WOOD = 5f
     const val GRASS = 6f
     const val MASONRY = 7f
+    const val FOLIAGE = 8f
+    const val CLEARCOAT = 9f
+    const val SKIN_ORGANIC = 10f
 }
 
 /**
@@ -484,116 +487,14 @@ object World3DMeshBuilder {
     /**
      * Tailored flat-capped limb mesh (-0.5..+0.5 Y) for natural sleeves, trousers, and neck without balloon bulging.
      */
-    fun buildUnitLimb(stacks: Int = 5, slices: Int = 10): PrimitiveMesh {
-        val acc = MeshAccumulator(stacks * slices * 72 + slices * 72)
-        fun radAt(t: Float): Float = when {
-            t <= 0.15f -> 0.36f + (t / 0.15f) * 0.04f
-            t <= 0.72f -> 0.40f + ((t - 0.15f) / 0.57f) * 0.07f
-            else -> 0.47f - ((t - 0.72f) / 0.28f) * 0.03f
-        }
-        for (i in 0 until stacks) {
-            val t0 = i.toFloat() / stacks
-            val t1 = (i + 1).toFloat() / stacks
-            val y0 = -0.5f + t0
-            val y1 = -0.5f + t1
-            val r0 = radAt(t0)
-            val r1 = radAt(t1)
-            for (j in 0 until slices) {
-                val a0 = 2.0 * PI * j / slices
-                val a1 = 2.0 * PI * (j + 1) / slices
-                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-                val u0 = j.toFloat() / slices; val u1 = (j + 1).toFloat() / slices
-                acc.addTriFull(r0 * c0, y0, r0 * s0, c0, 0f, s0, u0, t0, r1 * c0, y1, r1 * s0, c0, 0f, s0, u0, t1, r1 * c1, y1, r1 * s1, c1, 0f, s1, u1, t1, 1f, 1f, 1f, 0f)
-                acc.addTriFull(r0 * c0, y0, r0 * s0, c0, 0f, s0, u0, t0, r1 * c1, y1, r1 * s1, c1, 0f, s1, u1, t1, r0 * c1, y0, r0 * s1, c1, 0f, s1, u1, t0, 1f, 1f, 1f, 0f)
-            }
-        }
-        val rBot = radAt(0f)
-        val rTop = radAt(1f)
-        for (j in 0 until slices) {
-            val a0 = 2.0 * PI * j / slices
-            val a1 = 2.0 * PI * (j + 1) / slices
-            val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-            val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-            acc.addTriFull(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f, rTop * c1, 0.5f, rTop * s1, 0f, 1f, 0f, 0.5f + rTop * c1, 0.5f + rTop * s1, rTop * c0, 0.5f, rTop * s0, 0f, 1f, 0f, 0.5f + rTop * c0, 0.5f + rTop * s0, 1f, 1f, 1f, 0f)
-            acc.addTriFull(0f, -0.5f, 0f, 0f, -1f, 0f, 0.5f, 0.5f, rBot * c0, -0.5f, rBot * s0, 0f, -1f, 0f, 0.5f + rBot * c0, 0.5f + rBot * s0, rBot * c1, -0.5f, rBot * s1, 0f, -1f, 0f, 0.5f + rBot * c1, 0.5f + rBot * s1, 1f, 1f, 1f, 0f)
-        }
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitLimb(stacks: Int = 6, slices: Int = 10): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedLimb(maxOf(stacks, 6), maxOf(slices, 10))
 
-    /**
-     * Sculpted stylized human hand (wrist at +0.45, tapered fingertips at -0.50, palm along X/Y).
-     */
-    fun buildUnitHand(): PrimitiveMesh {
-        val acc = MeshAccumulator(480)
-        // Sculpted palm block
-        acc.addBox(-0.42f, -0.08f, -0.28f, 0.42f, 0.48f, 0.28f, 1f, 1f, 1f, 0f, uvScale = 1f)
-        // Tapered four-finger wedge extending downward (-Y)
-        acc.addBox(-0.38f, -0.52f, -0.20f, 0.38f, -0.06f, 0.20f, 0.96f, 0.96f, 0.96f, 0f, uvScale = 1f)
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitHand(): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedHand()
 
-    /**
-     * Tailored athletic V-taper human torso (-0.5 waist to +0.5 shoulders) with structured chest & flat back.
-     */
-    fun buildUnitTaperedTorso(rings: Int = 8, slices: Int = 12): PrimitiveMesh {
-        val acc = MeshAccumulator(rings * slices * 72 + slices * 72)
-        fun rxAt(t: Float): Float = when {
-            t < 0.80f -> 0.37f + 0.16f * (t / 0.80f)
-            else -> 0.53f - 0.30f * ((t - 0.80f) / 0.20f)
-        }
-        fun rzAt(t: Float): Float = when {
-            t < 0.72f -> 0.31f + 0.11f * sin((t / 0.72f) * PI * 0.60).toFloat()
-            else -> 0.40f - 0.22f * ((t - 0.72f) / 0.28f)
-        }
-        for (i in 0 until rings) {
-            val t0 = i.toFloat() / rings
-            val t1 = (i + 1).toFloat() / rings
-            val y0 = -0.5f + t0
-            val y1 = -0.5f + t1
-            val rx0 = rxAt(t0); val rz0 = rzAt(t0)
-            val rx1 = rxAt(t1); val rz1 = rzAt(t1)
-            val ny0 = if (t0 > 0.80f) 0.55f else -0.04f
-            val ny1 = if (t1 > 0.80f) 0.60f else -0.04f
-
-            for (j in 0 until slices) {
-                val a0 = 2.0 * PI * j / slices
-                val a1 = 2.0 * PI * (j + 1) / slices
-                // Subtle squircle flattening so chest & back look tailored instead of round
-                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-                val qx0 = kotlin.math.sign(c0) * kotlin.math.abs(c0).pow(0.82f)
-                val qz0 = kotlin.math.sign(s0) * kotlin.math.abs(s0).pow(0.82f)
-                val qx1 = kotlin.math.sign(c1) * kotlin.math.abs(c1).pow(0.82f)
-                val qz1 = kotlin.math.sign(s1) * kotlin.math.abs(s1).pow(0.82f)
-                val u0 = j.toFloat() / slices; val u1 = (j + 1).toFloat() / slices
-
-                acc.addTriFull(
-                    rx0 * qx0, y0, rz0 * qz0, c0, ny0, s0, u0, t0,
-                    rx1 * qx0, y1, rz1 * qz0, c0, ny1, s0, u0, t1,
-                    rx1 * qx1, y1, rz1 * qz1, c1, ny1, s1, u1, t1,
-                    1f, 1f, 1f, 0f
-                )
-                acc.addTriFull(
-                    rx0 * qx0, y0, rz0 * qz0, c0, ny0, s0, u0, t0,
-                    rx1 * qx1, y1, rz1 * qz1, c1, ny1, s1, u1, t1,
-                    rx0 * qx1, y0, rz0 * qz1, c1, ny0, s1, u1, t0,
-                    1f, 1f, 1f, 0f
-                )
-            }
-        }
-        val rxTop = rxAt(1f); val rzTop = rzAt(1f)
-        val rxBot = rxAt(0f); val rzBot = rzAt(0f)
-        for (j in 0 until slices) {
-            val a0 = 2.0 * PI * j / slices
-            val a1 = 2.0 * PI * (j + 1) / slices
-            val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-            val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-            acc.addTriFull(0f, 0.5f, 0f, 0f, 1f, 0f, 0.5f, 0.5f, rxTop * c1, 0.5f, rzTop * s1, 0f, 1f, 0f, 1f, 1f, rxTop * c0, 0.5f, rzTop * s0, 0f, 1f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)
-            acc.addTriFull(0f, -0.5f, 0f, 0f, -1f, 0f, 0.5f, 0.5f, rxBot * c0, -0.5f, rzBot * s0, 0f, -1f, 0f, 0f, 0f, rxBot * c1, -0.5f, rzBot * s1, 0f, -1f, 0f, 1f, 0f, 1f, 1f, 1f, 0f)
-        }
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitTaperedTorso(rings: Int = 10, slices: Int = 16): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedTorso(maxOf(rings, 10), maxOf(slices, 16))
 
     /**
      * Sculpted multi-blade arching botanical leaf cluster (for lifelike aquarium & potted plants).
@@ -628,9 +529,9 @@ object World3DMeshBuilder {
                 val x1L = cx1 - px * w1; val z1L = cz1 - pz * w1
                 val x1R = cx1 + px * w1; val z1R = cz1 + pz * w1
 
-                // Front & back faces
-                acc.addQuadUv(x0L, y0, z0L, 0f, 1f - t0, x0R, y0, z0R, 1f, 1f - t0, x1R, y1, z1R, 1f, 1f - t1, x1L, y1, z1L, 0f, 1f - t1, ca * 0.4f, 0.8f, sa * 0.4f, 1f, 1f, 1f, 0f)
-                acc.addQuadUv(x0R, y0, z0R, 1f, 1f - t0, x0L, y0, z0L, 0f, 1f - t0, x1L, y1, z1L, 0f, 1f - t1, x1R, y1, z1R, 1f, 1f - t1, -ca * 0.4f, 0.8f, -sa * 0.4f, 0.92f, 0.96f, 0.92f, 0f)
+                // Front & back faces (tagged FOLIAGE for vertex wind sway)
+                acc.addQuadUv(x0L, y0, z0L, 0f, 1f - t0, x0R, y0, z0R, 1f, 1f - t0, x1R, y1, z1R, 1f, 1f - t1, x1L, y1, z1L, 0f, 1f - t1, ca * 0.4f, 0.8f, sa * 0.4f, 1f, 1f, 1f, MatId.FOLIAGE)
+                acc.addQuadUv(x0R, y0, z0R, 1f, 1f - t0, x0L, y0, z0L, 0f, 1f - t0, x1L, y1, z1L, 0f, 1f - t1, x1R, y1, z1R, 1f, 1f - t1, -ca * 0.4f, 0.8f, -sa * 0.4f, 0.92f, 0.96f, 0.92f, MatId.FOLIAGE)
             }
         }
         return acc.toPrimitiveMesh()
@@ -639,279 +540,29 @@ object World3DMeshBuilder {
     /**
      * Parametric fusiform fish body oriented along +X (nose at +0.5, slender tail peduncle at -0.5).
      */
-    fun buildUnitFishBody(rings: Int = 12, slices: Int = 12): PrimitiveMesh {
-        val acc = MeshAccumulator(rings * slices * 72)
-        fun radiusY(t: Float): Float {
-            // t=0 tail (-0.5), t=1 nose (+0.5)
-            return (0.10f + 0.48f * sin(t.toDouble().pow(0.72) * PI).toFloat()).coerceAtLeast(0.02f)
-        }
-        fun radiusZ(t: Float): Float {
-            return (0.04f + 0.36f * sin(t.toDouble().pow(0.78) * PI).toFloat()).coerceAtLeast(0.015f)
-        }
-        for (i in 0 until rings) {
-            val t0 = i.toFloat() / rings
-            val t1 = (i + 1).toFloat() / rings
-            val x0 = -0.5f + t0
-            val x1 = -0.5f + t1
-            val ry0 = if (i == 0) 0.04f else radiusY(t0)
-            val rz0 = if (i == 0) 0.02f else radiusZ(t0)
-            val ry1 = if (i == rings - 1) 0.02f else radiusY(t1)
-            val rz1 = if (i == rings - 1) 0.02f else radiusZ(t1)
+    fun buildUnitFishBody(rings: Int = 18, slices: Int = 18): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedFishBody(maxOf(rings, 18), maxOf(slices, 18))
 
-            for (j in 0 until slices) {
-                val a0 = 2.0 * PI * j / slices
-                val a1 = 2.0 * PI * (j + 1) / slices
-                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-                val u0 = t0; val u1 = t1
-                val v0 = j.toFloat() / slices; val v1 = (j + 1).toFloat() / slices
+    fun buildUnitBirdBody(rings: Int = 14, slices: Int = 16): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedBirdBody(maxOf(rings, 14), maxOf(slices, 16))
 
-                acc.addTriFull(
-                    x0, ry0 * s0, rz0 * c0, (x0 * 0.4f), s0, c0, u0, v0,
-                    x1, ry1 * s0, rz1 * c0, (x1 * 0.4f), s0, c0, u1, v0,
-                    x1, ry1 * s1, rz1 * c1, (x1 * 0.4f), s1, c1, u1, v1,
-                    1f, 1f, 1f, 0f
-                )
-                acc.addTriFull(
-                    x0, ry0 * s0, rz0 * c0, (x0 * 0.4f), s0, c0, u0, v0,
-                    x1, ry1 * s1, rz1 * c1, (x1 * 0.4f), s1, c1, u1, v1,
-                    x0, ry0 * s1, rz0 * c1, (x0 * 0.4f), s1, c1, u0, v1,
-                    1f, 1f, 1f, 0f
-                )
-            }
-        }
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitTailFin(): PrimitiveMesh =
+        World3DOrganicMeshes.buildFeatheredBirdTail()
 
-    /**
-     * Parametric sculpted avian torso oriented along +X (slender tail root at -0.5, proud chest at +0.3).
-     */
-    fun buildUnitBirdBody(rings: Int = 10, slices: Int = 12): PrimitiveMesh {
-        val acc = MeshAccumulator(rings * slices * 72)
-        fun rad(t: Float): Float = (0.04f + 0.46f * sin(t.toDouble().pow(0.76) * PI).toFloat()).coerceAtLeast(0.02f)
-        fun yOff(t: Float): Float = -0.06f * sin(t * PI).toFloat() + (t - 0.5f) * 0.14f
+    fun buildUnitHookBeak(): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedHookBeak()
 
-        for (i in 0 until rings) {
-            val t0 = i.toFloat() / rings
-            val t1 = (i + 1).toFloat() / rings
-            val x0 = -0.5f + t0
-            val x1 = -0.5f + t1
-            val r0 = if (i == 0) 0.03f else rad(t0)
-            val r1 = if (i == rings - 1) 0.04f else rad(t1)
-            val yo0 = yOff(t0); val yo1 = yOff(t1)
+    fun buildUnitHumanHead(stacks: Int = 16, slices: Int = 24): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedHumanHead(maxOf(stacks, 16), maxOf(slices, 24))
 
-            for (j in 0 until slices) {
-                val a0 = 2.0 * PI * j / slices
-                val a1 = 2.0 * PI * (j + 1) / slices
-                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-                acc.addTriFull(
-                    x0, yo0 + r0 * s0, r0 * 0.88f * c0, x0 * 0.3f, s0, c0, t0, j.toFloat() / slices,
-                    x1, yo1 + r1 * s0, r1 * 0.88f * c0, x1 * 0.3f, s0, c0, t1, j.toFloat() / slices,
-                    x1, yo1 + r1 * s1, r1 * 0.88f * c1, x1 * 0.3f, s1, c1, t1, (j + 1).toFloat() / slices,
-                    1f, 1f, 1f, 0f
-                )
-                acc.addTriFull(
-                    x0, yo0 + r0 * s0, r0 * 0.88f * c0, x0 * 0.3f, s0, c0, t0, j.toFloat() / slices,
-                    x1, yo1 + r1 * s1, r1 * 0.88f * c1, x1 * 0.3f, s1, c1, t1, (j + 1).toFloat() / slices,
-                    x0, yo0 + r0 * s1, r0 * 0.88f * c1, x0 * 0.3f, s1, c1, t0, (j + 1).toFloat() / slices,
-                    1f, 1f, 1f, 0f
-                )
-            }
-        }
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitHairCap(stacks: Int = 10, slices: Int = 20): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedHairCap(maxOf(stacks, 10), maxOf(slices, 20))
 
-    /**
-     * Sleek forked/fan tail fin extending from X=0 back to X=-0.95 (thin double-sided silhouette).
-     */
-    fun buildUnitTailFin(): PrimitiveMesh {
-        val acc = MeshAccumulator(240)
-        // Upper lobe
-        acc.addQuadUv(0f, -0.06f, 0.03f, 1f, 0.5f, -0.85f, 0.45f, 0.01f, 0f, 0f, -0.45f, 0.05f, 0.01f, 0.5f, 0.5f, 0f, 0.08f, 0.03f, 1f, 0.3f, 0f, 0f, 1f, 1f, 1f, 1f)
-        acc.addQuadUv(0f, 0.08f, -0.03f, 1f, 0.3f, -0.45f, 0.05f, -0.01f, 0.5f, 0.5f, -0.85f, 0.45f, -0.01f, 0f, 0f, 0f, -0.06f, -0.03f, 1f, 0.5f, 0f, 0f, -1f, 1f, 1f, 1f)
-        // Lower lobe
-        acc.addQuadUv(0f, -0.08f, 0.03f, 1f, 0.7f, -0.45f, -0.05f, 0.01f, 0.5f, 0.5f, -0.85f, -0.45f, 0.01f, 0f, 1f, 0f, 0.06f, 0.03f, 1f, 0.5f, 0f, 0f, 1f, 1f, 1f, 1f)
-        acc.addQuadUv(0f, 0.06f, -0.03f, 1f, 0.5f, -0.85f, -0.45f, -0.01f, 0f, 1f, -0.45f, -0.05f, -0.01f, 0.5f, 0.5f, 0f, -0.08f, -0.03f, 1f, 0.7f, 0f, 0f, -1f, 1f, 1f, 1f)
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitBirdWing(): PrimitiveMesh =
+        World3DOrganicMeshes.buildFeatheredBirdWing()
 
-    /**
-     * Curved hookbill beak pointing +X and curving downward at the tip.
-     */
-    fun buildUnitHookBeak(): PrimitiveMesh {
-        val acc = MeshAccumulator(240)
-        // Upper curved mandible (2 segments)
-        acc.addTriFull(-0.2f, 0.16f, 0.18f, 0f, 1f, 0.2f, 0f, 0f, -0.2f, -0.05f, 0.22f, 0f, 0f, 1f, 0f, 1f, 0.35f, 0.05f, 0.08f, 0.3f, 0.5f, 0.8f, 0.6f, 0.4f, 1f, 1f, 1f, 0f)
-        acc.addTriFull(-0.2f, 0.16f, -0.18f, 0f, 1f, -0.2f, 0f, 0f, 0.35f, 0.05f, -0.08f, 0.3f, 0.5f, -0.8f, 0.6f, 0.4f, -0.2f, -0.05f, -0.22f, 0f, 0f, -1f, 0f, 1f, 1f, 1f, 1f, 0f)
-        acc.addTriFull(-0.2f, 0.16f, 0.18f, 0f, 1f, 0f, 0f, 0f, 0.35f, 0.05f, 0.08f, 0.3f, 0.9f, 0.2f, 0.6f, 0f, 0.35f, 0.05f, -0.08f, 0.3f, 0.9f, -0.2f, 0.6f, 1f, 1f, 1f, 1f, 0f)
-        acc.addTriFull(-0.2f, 0.16f, 0.18f, 0f, 1f, 0f, 0f, 0f, 0.35f, 0.05f, -0.08f, 0.3f, 0.9f, -0.2f, 0.6f, 1f, -0.2f, 0.16f, -0.18f, 0f, 1f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)
-        // Hooked sharp tip
-        acc.addTriFull(0.35f, 0.05f, 0.08f, 0.4f, 0.4f, 0.8f, 0.6f, 0f, 0.18f, -0.08f, 0f, 0.5f, -0.5f, 0.5f, 0.8f, 1f, 0.52f, -0.24f, 0f, 0.8f, -0.4f, 0f, 1f, 1f, 1f, 1f, 1f, 0f)
-        acc.addTriFull(0.35f, 0.05f, -0.08f, 0.4f, 0.4f, -0.8f, 0.6f, 0f, 0.52f, -0.24f, 0f, 0.8f, -0.4f, 0f, 1f, 1f, 0.18f, -0.08f, 0f, 0.5f, -0.5f, -0.5f, 0.8f, 1f, 1f, 1f, 1f, 0f)
-        acc.addTriFull(0.35f, 0.05f, 0.08f, 0.6f, 0.7f, 0f, 0.6f, 0f, 0.52f, -0.24f, 0f, 0.8f, 0.4f, 0f, 1f, 1f, 0.35f, 0.05f, -0.08f, 0.6f, 0.7f, 0f, 0.6f, 1f, 1f, 1f, 1f, 0f)
-        return acc.toPrimitiveMesh()
-    }
-
-    /**
-     * Sculpted stylized human head with defined jawline, tapered chin, flat temples, cheekbones & brow plane (-0.5..+0.5, facing +Z).
-     */
-    fun buildUnitHumanHead(stacks: Int = 10, slices: Int = 14): PrimitiveMesh {
-        val acc = MeshAccumulator(stacks * slices * 72)
-        fun rxAt(t: Float): Float = when {
-            t < 0.08f -> 0.14f + (t / 0.08f) * 0.12f
-            t < 0.30f -> 0.26f + ((t - 0.08f) / 0.22f) * 0.14f
-            t < 0.68f -> 0.40f + 0.03f * sin(((t - 0.30f) / 0.38f) * PI).toFloat()
-            else -> 0.41f * cos(((t - 0.68f) / 0.32f) * PI * 0.48).toFloat().coerceAtLeast(0.01f)
-        }
-        fun rzAt(t: Float): Float = when {
-            t < 0.10f -> 0.16f + (t / 0.10f) * 0.16f
-            t < 0.34f -> 0.32f + ((t - 0.10f) / 0.24f) * 0.14f
-            t < 0.68f -> 0.46f + 0.02f * sin(((t - 0.34f) / 0.34f) * PI).toFloat()
-            else -> 0.46f * cos(((t - 0.68f) / 0.32f) * PI * 0.48).toFloat().coerceAtLeast(0.01f)
-        }
-        fun zShiftAt(t: Float): Float = when {
-            t < 0.34f -> (0.34f - t) * 0.12f
-            t > 0.72f -> -(t - 0.72f) * 0.10f
-            else -> 0f
-        }
-
-        for (i in 0 until stacks) {
-            val t0 = i.toFloat() / stacks
-            val t1 = (i + 1).toFloat() / stacks
-            val y0 = -0.5f + t0
-            val y1 = -0.5f + t1
-
-            val rx0 = rxAt(t0); val rz0 = rzAt(t0); val zs0 = zShiftAt(t0)
-            val rx1 = rxAt(t1); val rz1 = rzAt(t1); val zs1 = zShiftAt(t1)
-            val ny0 = if (t0 < 0.15f) -0.7f else if (t0 > 0.75f) 0.7f else 0f
-            val ny1 = if (t1 < 0.15f) -0.7f else if (t1 > 0.75f) 0.7f else 0f
-
-            for (j in 0 until slices) {
-                val a0 = 2.0 * PI * j / slices
-                val a1 = 2.0 * PI * (j + 1) / slices
-                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-                // Flatten front face slightly and narrow chin front so head reads sculpted, not spherical
-                val qx0 = kotlin.math.sign(c0) * kotlin.math.abs(c0).pow(0.86f)
-                val qz0 = kotlin.math.sign(s0) * kotlin.math.abs(s0).pow(0.86f)
-                val qx1 = kotlin.math.sign(c1) * kotlin.math.abs(c1).pow(0.86f)
-                val qz1 = kotlin.math.sign(s1) * kotlin.math.abs(s1).pow(0.86f)
-
-                val brow0 = if (t0 in 0.56f..0.68f && s0 > 0.5f) 0.03f * s0 else 0f
-                val brow1 = if (t1 in 0.56f..0.68f && s0 > 0.5f) 0.03f * s0 else 0f
-                val brow0b = if (t0 in 0.56f..0.68f && s1 > 0.5f) 0.03f * s1 else 0f
-                val brow1b = if (t1 in 0.56f..0.68f && s1 > 0.5f) 0.03f * s1 else 0f
-
-                acc.addTriFull(
-                    rx0 * qx0, y0, rz0 * qz0 + zs0 + brow0, c0, ny0, s0, j.toFloat() / slices, t0,
-                    rx1 * qx0, y1, rz1 * qz0 + zs1 + brow1, c0, ny1, s0, j.toFloat() / slices, t1,
-                    rx1 * qx1, y1, rz1 * qz1 + zs1 + brow1b, c1, ny1, s1, (j + 1).toFloat() / slices, t1,
-                    1f, 1f, 1f, 0f
-                )
-                acc.addTriFull(
-                    rx0 * qx0, y0, rz0 * qz0 + zs0 + brow0, c0, ny0, s0, j.toFloat() / slices, t0,
-                    rx1 * qx1, y1, rz1 * qz1 + zs1 + brow1b, c1, ny1, s1, (j + 1).toFloat() / slices, t1,
-                    rx0 * qx1, y0, rz0 * qz1 + zs0 + brow0b, c1, ny0, s1, (j + 1).toFloat() / slices, t0,
-                    1f, 1f, 1f, 0f
-                )
-            }
-        }
-        return acc.toPrimitiveMesh()
-    }
-
-    /**
-     * Sculpted angular-crown hair cap wrapping sides, forehead hairline & nape cleanly without round ball shapes.
-     */
-    fun buildUnitHairCap(stacks: Int = 7, slices: Int = 14): PrimitiveMesh {
-        val acc = MeshAccumulator(stacks * slices * 72)
-        for (i in 0 until stacks) {
-            val t0 = i.toFloat() / stacks
-            val t1 = (i + 1).toFloat() / stacks
-            val y0 = -0.10f + t0 * 0.65f
-            val y1 = -0.10f + t1 * 0.65f
-            fun radAt(t: Float): Float = when {
-                t < 0.72f -> 0.45f + 0.06f * sin((t / 0.72f) * PI * 0.85).toFloat()
-                else -> 0.48f * cos(((t - 0.72f) / 0.28f) * PI * 0.47).toFloat().coerceAtLeast(0.02f)
-            }
-            val r0 = radAt(t0)
-            val r1 = radAt(t1)
-
-            for (j in 0 until slices) {
-                val a0 = 2.0 * PI * j / slices
-                val a1 = 2.0 * PI * (j + 1) / slices
-                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-                val midSin = (s0 + s1) * 0.5f
-                // Open front face cleanly below forehead hairline; swept higher over temples
-                if (midSin > 0.28f && y0 < 0.22f) continue
-                val qx0 = kotlin.math.sign(c0) * kotlin.math.abs(c0).pow(0.86f)
-                val qz0 = kotlin.math.sign(s0) * kotlin.math.abs(s0).pow(0.86f)
-                val qx1 = kotlin.math.sign(c1) * kotlin.math.abs(c1).pow(0.86f)
-                val qz1 = kotlin.math.sign(s1) * kotlin.math.abs(s1).pow(0.86f)
-
-                acc.addTriFull(
-                    r0 * qx0, y0, r0 * 1.08f * qz0, c0, t0 * 0.6f, s0, j.toFloat() / slices, t0,
-                    r1 * qx0, y1, r1 * 1.08f * qz0, c0, t1 * 0.6f, s0, j.toFloat() / slices, t1,
-                    r1 * qx1, y1, r1 * 1.08f * qz1, c1, t1 * 0.6f, s1, (j + 1).toFloat() / slices, t1,
-                    1f, 1f, 1f, 0f
-                )
-                acc.addTriFull(
-                    r0 * qx0, y0, r0 * 1.08f * qz0, c0, t0 * 0.6f, s0, j.toFloat() / slices, t0,
-                    r1 * qx1, y1, r1 * 1.08f * qz1, c1, t1 * 0.6f, s1, (j + 1).toFloat() / slices, t1,
-                    r0 * qx1, y0, r0 * 1.08f * qz1, c1, t0 * 0.6f, s1, (j + 1).toFloat() / slices, t0,
-                    1f, 1f, 1f, 0f
-                )
-            }
-        }
-        return acc.toPrimitiveMesh()
-    }
-
-    /**
-     * Sculpted curved avian wing extending back (-X) & out (+Z) with tapered primary flight tips.
-     */
-    fun buildUnitBirdWing(): PrimitiveMesh {
-        val acc = MeshAccumulator(480)
-        // Wing segments from shoulder (0,0,0) -> mid-elbow -> tapered primary feather tip (-1.0)
-        val xPts = floatArrayOf(0.18f, -0.18f, -0.62f, -1.02f)
-        val yPts = floatArrayOf(0.06f, 0.08f, 0.02f, -0.05f)
-        val zOut = floatArrayOf(0.16f, 0.42f, 0.34f, 0.08f)
-        val thick = floatArrayOf(0.10f, 0.08f, 0.04f, 0.015f)
-        for (i in 0 until 3) {
-            val x0 = xPts[i]; val x1 = xPts[i + 1]
-            val y0 = yPts[i]; val y1 = yPts[i + 1]
-            val z0 = zOut[i]; val z1 = zOut[i + 1]
-            val th0 = thick[i]; val th1 = thick[i + 1]
-            // Top surface (+Y)
-            acc.addQuadUv(x0, y0 + th0, 0f, i / 3f, 0f, x1, y1 + th1, 0f, (i + 1) / 3f, 0f, x1, y1, z1, (i + 1) / 3f, 1f, x0, y0, z0, i / 3f, 1f, 0f, 1f, 0.2f, 1f, 1f, 1f, 0f)
-            // Bottom surface (-Y)
-            acc.addQuadUv(x0, y0, z0, i / 3f, 1f, x1, y1, z1, (i + 1) / 3f, 1f, x1, y1 - th1, 0f, (i + 1) / 3f, 0f, x0, y0 - th0, 0f, i / 3f, 0f, 0f, -1f, -0.2f, 0.9f, 0.9f, 0.9f, 0f)
-            // Leading edge cap
-            acc.addQuadUv(x0, y0 - th0, 0f, i / 3f, 0f, x1, y1 - th1, 0f, (i + 1) / 3f, 0f, x1, y1 + th1, 0f, (i + 1) / 3f, 1f, x0, y0 + th0, 0f, i / 3f, 1f, 0.4f, 0f, -1f, 0.96f, 0.96f, 0.96f, 0f)
-        }
-        return acc.toPrimitiveMesh()
-    }
-
-    /**
-     * Graceful pleated veil/fan caudal or dorsal fin mesh extending back (-X) with scalloped trailing waves.
-     */
-    fun buildUnitFlowingFin(rays: Int = 5): PrimitiveMesh {
-        val acc = MeshAccumulator(rays * 144)
-        for (i in 0 until rays) {
-            val f0 = i.toFloat() / rays
-            val f1 = (i + 1).toFloat() / rays
-            val y0 = -0.5f + f0
-            val y1 = -0.5f + f1
-            val waveZ0 = 0.06f * sin(f0 * PI * 3f).toFloat()
-            val waveZ1 = 0.06f * sin(f1 * PI * 3f).toFloat()
-            val reach0 = -0.78f - 0.22f * sin(f0 * PI).toFloat()
-            val reach1 = -0.78f - 0.22f * sin(f1 * PI).toFloat()
-            // Double-sided fin ray membrane
-            acc.addQuadUv(0f, y0 * 0.28f, 0.015f, 1f, f0, reach0, y0 * 0.72f, waveZ0 + 0.01f, 0f, f0, reach1, y1 * 0.72f, waveZ1 + 0.01f, 0f, f1, 0f, y1 * 0.28f, 0.015f, 1f, f1, 0f, 0f, 1f, 1f, 1f, 1f, 0f)
-            acc.addQuadUv(0f, y1 * 0.28f, -0.015f, 1f, f1, reach1, y1 * 0.72f, waveZ1 - 0.01f, 0f, f1, reach0, y0 * 0.72f, waveZ0 - 0.01f, 0f, f0, 0f, y0 * 0.28f, -0.015f, 1f, f0, 0f, 0f, -1f, 0.95f, 0.95f, 0.95f, 0f)
-        }
-        return acc.toPrimitiveMesh()
-    }
+    fun buildUnitFlowingFin(rays: Int = 12): PrimitiveMesh =
+        World3DOrganicMeshes.buildPleatedFlowingFin(maxOf(rays, 12))
 
     /**
      * Smooth inward-facing horizon sky gradient band + soft sunlit dome (zenith -> crisp sky -> warm horizon).
@@ -954,26 +605,79 @@ object World3DMeshBuilder {
     /**
      * Sculpted rounded sneaker/shoe oriented along +Z (rounded heel at -0.36, rounded toe cap at +0.62).
      */
-    fun buildUnitShoe(slices: Int = 10): PrimitiveMesh {
-        val acc = MeshAccumulator(480)
-        // Smooth rounded capsule/loafers silhouette
-        for (j in 0 until slices) {
-            val a0 = 2.0 * PI * j / slices
-            val a1 = 2.0 * PI * (j + 1) / slices
-            val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
-            val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
-            // Mid-upper collar (-0.36..+0.25)
-            acc.addQuadUv(
-                0.46f * c0, -0.45f, -0.05f + 0.36f * s0, 0f, 1f,
-                0.46f * c1, -0.45f, -0.05f + 0.36f * s1, 1f, 1f,
-                0.40f * c1, 0.34f, -0.05f + 0.28f * s1, 1f, 0f,
-                0.40f * c0, 0.34f, -0.05f + 0.28f * s0, 0f, 0f,
-                c0, 0.2f, s0, 1f, 1f, 1f, 0f
-            )
+    fun buildUnitShoe(slices: Int = 14): PrimitiveMesh =
+        World3DOrganicMeshes.buildSculptedShoe(8, maxOf(slices, 14))
+
+    fun buildUnitCarChassis(): PrimitiveMesh =
+        World3DVehicleMeshes.buildDetailedCarChassis(isSport = false)
+
+    fun buildUnitCarCabin(): PrimitiveMesh =
+        World3DVehicleMeshes.buildFramedCarCabin()
+
+    fun buildUnitBoatHull(): PrimitiveMesh =
+        World3DVehicleMeshes.buildSculptedBoatHull()
+
+    /**
+     * Streamlined aerodynamic aircraft fuselage (-0.5..+0.5 along Z) with rounded nose cone & tapered tail.
+     */
+    fun buildUnitPlaneFuselage(rings: Int = 10, slices: Int = 12): PrimitiveMesh {
+        val acc = MeshAccumulator(rings * slices * 72)
+        fun radAt(t: Float): Float = when {
+            t < 0.28f -> 0.14f + (t / 0.28f) * 0.34f
+            t < 0.76f -> 0.48f
+            else -> 0.48f * cos(((t - 0.76f) / 0.24f) * PI * 0.47).toFloat().coerceAtLeast(0.03f)
         }
-        // Tapered rounded toe box (+Z)
-        acc.addBox(-0.42f, -0.45f, 0.16f, 0.42f, 0.08f, 0.56f, 1f, 1f, 1f, 0f, uvScale = 1f)
-        acc.addGableRoof(-0.40f, 0.06f, 0.16f, 0.40f, 0.30f, 0.52f, 1f, 1f, 1f, 0f, uvScale = 1f)
+        for (i in 0 until rings) {
+            val t0 = i.toFloat() / rings
+            val t1 = (i + 1).toFloat() / rings
+            val z0 = -0.5f + t0
+            val z1 = -0.5f + t1
+            val r0 = radAt(t0)
+            val r1 = radAt(t1)
+            for (j in 0 until slices) {
+                val a0 = 2.0 * PI * j / slices
+                val a1 = 2.0 * PI * (j + 1) / slices
+                val c0 = cos(a0).toFloat(); val s0 = sin(a0).toFloat()
+                val c1 = cos(a1).toFloat(); val s1 = sin(a1).toFloat()
+                acc.addTriFull(
+                    r0 * c0, r0 * s0, z0, c0, s0, -0.1f, t0, j.toFloat() / slices,
+                    r0 * c1, r0 * s1, z0, c1, s1, -0.1f, t0, (j + 1).toFloat() / slices,
+                    r1 * c1, r1 * s1, z1, c1, s1, 0.1f, t1, (j + 1).toFloat() / slices,
+                    1f, 1f, 1f, MatId.TILE
+                )
+                acc.addTriFull(
+                    r0 * c0, r0 * s0, z0, c0, s0, -0.1f, t0, j.toFloat() / slices,
+                    r1 * c1, r1 * s1, z1, c1, s1, 0.1f, t1, (j + 1).toFloat() / slices,
+                    r1 * c0, r1 * s0, z1, c0, s0, 0.1f, t1, j.toFloat() / slices,
+                    1f, 1f, 1f, MatId.TILE
+                )
+            }
+        }
+        return acc.toPrimitiveMesh()
+    }
+
+    /**
+     * Swept airfoil wing pair extending from X=-0.5..+0.5 with realistic swept leading edge & dihedral tips.
+     */
+    fun buildUnitAeroWing(): PrimitiveMesh {
+        val acc = MeshAccumulator(320)
+        // Right wing (0 -> +0.5) & Left wing (0 -> -0.5)
+        for (sign in listOf(-1f, 1f)) {
+            val xRoot = 0f; val xTip = 0.50f * sign
+            val zFrontRoot = 0.34f; val zBackRoot = -0.34f
+            val zFrontTip = -0.04f; val zBackTip = -0.42f
+            val yRoot = 0.0f; val yTip = 0.08f
+            val thR = 0.16f; val thT = 0.06f
+            if (sign > 0f) {
+                acc.addQuadUv(xRoot, yRoot + thR, zFrontRoot, 0f, 0f, xRoot, yRoot + thR, zBackRoot, 0f, 1f, xTip, yTip + thT, zBackTip, 1f, 1f, xTip, yTip + thT, zFrontTip, 1f, 0f, 0f, 1f, 0f, 1f, 1f, 1f, MatId.TILE)
+                acc.addQuadUv(xRoot, yRoot - thR, zBackRoot, 0f, 1f, xRoot, yRoot - thR, zFrontRoot, 0f, 0f, xTip, yTip - thT, zFrontTip, 1f, 0f, xTip, yTip - thT, zBackTip, 1f, 1f, 0f, -1f, 0f, 0.9f, 0.9f, 0.92f, MatId.TILE)
+                acc.addQuadUv(xRoot, yRoot - thR, zFrontRoot, 0f, 0f, xRoot, yRoot + thR, zFrontRoot, 0f, 1f, xTip, yTip + thT, zFrontTip, 1f, 1f, xTip, yTip - thT, zFrontTip, 1f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, MatId.TILE)
+            } else {
+                acc.addQuadUv(xRoot, yRoot + thR, zBackRoot, 0f, 1f, xRoot, yRoot + thR, zFrontRoot, 0f, 0f, xTip, yTip + thT, zFrontTip, 1f, 0f, xTip, yTip + thT, zBackTip, 1f, 1f, 0f, 1f, 0f, 1f, 1f, 1f, MatId.TILE)
+                acc.addQuadUv(xRoot, yRoot - thR, zFrontRoot, 0f, 0f, xRoot, yRoot - thR, zBackRoot, 0f, 1f, xTip, yTip - thT, zBackTip, 1f, 1f, xTip, yTip - thT, zFrontTip, 1f, 0f, 0f, -1f, 0f, 0.9f, 0.9f, 0.92f, MatId.TILE)
+                acc.addQuadUv(xRoot, yRoot + thR, zFrontRoot, 0f, 1f, xRoot, yRoot - thR, zFrontRoot, 0f, 0f, xTip, yTip - thT, zFrontTip, 1f, 0f, xTip, yTip + thT, zFrontTip, 1f, 1f, 0f, 0f, 1f, 1f, 1f, 1f, MatId.TILE)
+            }
+        }
         return acc.toPrimitiveMesh()
     }
 

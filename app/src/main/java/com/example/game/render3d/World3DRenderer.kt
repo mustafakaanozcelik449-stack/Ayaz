@@ -66,6 +66,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private var uFogColorLoc = -1
     private var uCamPosLoc = -1
     private var uNightFactorLoc = -1
+    private var uRainWetnessLoc = -1
 
     private lateinit var unitCube: PrimitiveMesh
     private lateinit var unitSphere: PrimitiveMesh
@@ -77,17 +78,49 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private lateinit var unitCapsule: PrimitiveMesh
     private lateinit var unitTorso: PrimitiveMesh
     private lateinit var unitFishBody: PrimitiveMesh
+    private lateinit var unitDiscusBody: PrimitiveMesh
+    private lateinit var unitSharkMesh: PrimitiveMesh
+    private lateinit var unitMantaMesh: PrimitiveMesh
+    private lateinit var unitSeahorseMesh: PrimitiveMesh
+    private lateinit var unitSnailShell: PrimitiveMesh
+    private lateinit var unitShrimpBody: PrimitiveMesh
+    private lateinit var unitSweptFin: PrimitiveMesh
     private lateinit var unitBirdBody: PrimitiveMesh
+    private lateinit var unitBirdHead: PrimitiveMesh
+    private lateinit var unitBirdTalons: PrimitiveMesh
     private lateinit var unitBirdWing: PrimitiveMesh
     private lateinit var unitTailFin: PrimitiveMesh
     private lateinit var unitFlowingFin: PrimitiveMesh
     private lateinit var unitHookBeak: PrimitiveMesh
+    private lateinit var unitToucanBill: PrimitiveMesh
+    private lateinit var unitDragonBody: PrimitiveMesh
+    private lateinit var unitCrystalJelly: PrimitiveMesh
     private lateinit var unitLeafCluster: PrimitiveMesh
     private lateinit var unitHumanHead: PrimitiveMesh
     private lateinit var unitHairCap: PrimitiveMesh
     private lateinit var unitLimb: PrimitiveMesh
     private lateinit var unitHand: PrimitiveMesh
     private lateinit var unitShoe: PrimitiveMesh
+    private lateinit var unitCarChassis: PrimitiveMesh
+    private lateinit var unitSportChassis: PrimitiveMesh
+    private lateinit var unitSuvChassis: PrimitiveMesh
+    private lateinit var unitPickupBody: PrimitiveMesh
+    private lateinit var unitVanBody: PrimitiveMesh
+    private lateinit var unitTruckCab: PrimitiveMesh
+    private lateinit var unitCarCabin: PrimitiveMesh
+    private lateinit var unitTreadedTire: PrimitiveMesh
+    private lateinit var unitAlloyRim: PrimitiveMesh
+    private lateinit var unitMotoFrame: PrimitiveMesh
+    private lateinit var unitBoatHull: PrimitiveMesh
+    private lateinit var unitCurvedSail: PrimitiveMesh
+    private lateinit var unitSupersonicJet: PrimitiveMesh
+    private lateinit var unitJetCanopy: PrimitiveMesh
+    private lateinit var unitPropPlaneAirframe: PrimitiveMesh
+    private lateinit var unitTwistedProp: PrimitiveMesh
+    private lateinit var unitHeliFuselage: PrimitiveMesh
+    private lateinit var unitSteeringWheel: PrimitiveMesh
+    private lateinit var unitPlaneFuselage: PrimitiveMesh
+    private lateinit var unitAeroWing: PrimitiveMesh
     private lateinit var unitCageWiresRegular: PrimitiveMesh
     private lateinit var unitCageWiresAviary: PrimitiveMesh
     private lateinit var unitRainCluster: PrimitiveMesh
@@ -139,9 +172,6 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private val plantIdCache = HashMap<String, List<String>>(32)
     private val sunPosScratch = FloatArray(3)
     private var cachedCityId = ""
-    private val trafficDist = FloatArray(16) { -1f }
-    private val trafficStopped = BooleanArray(16) { false }
-    private var lastTrafficStepTime = -1f
     private var cachedCityDef = CityAndChainCatalog.cityById("MERKEZ")
     private var cachedCityBranches: List<com.example.game.model.ChainBranchDef> = emptyList()
     private var cachedCityRelics: List<com.example.game.model.WorldRelicDef> = emptyList()
@@ -189,6 +219,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
             uniform mat4 uMVP;
             uniform mat4 uModel;
+            uniform float uTime;
 
             varying vec3 vWorldPos;
             varying vec3 vNormal;
@@ -198,12 +229,25 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
             void main() {
                 vec4 wp = uModel * vec4(aPos, 1.0);
+                vec4 clipPos = uMVP * vec4(aPos, 1.0);
+                // Shader foliage wind sway (MatId.FOLIAGE == 8.0)
+                if (aMat > 7.5 && aMat < 8.5) {
+                    float wFactor = clamp(aPos.y + 0.15, 0.0, 1.4);
+                    float gust = sin(uTime * 2.3 + wp.x * 1.15 + wp.z * 0.95) * 0.042 * wFactor;
+                    wp.x += gust;
+                    wp.z += gust * 0.65;
+                    clipPos.x += gust * 0.35;
+                } else if (aMat > 0.5 && aMat < 1.5) {
+                    float wave = sin(wp.x * 1.1 + uTime * 2.2) * cos(wp.z * 1.1 - uTime * 1.7) * 0.024;
+                    wp.y += wave;
+                    clipPos.y += wave * 0.45;
+                }
                 vWorldPos = wp.xyz;
                 vNormal = (uModel * vec4(aNorm, 0.0)).xyz;
                 vTex = aTex;
                 vColor = aColor;
                 vMat = aMat;
-                gl_Position = uMVP * vec4(aPos, 1.0);
+                gl_Position = clipPos;
             }
         """.trimIndent()
 
@@ -223,6 +267,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             uniform vec3 uFogColor;
             uniform vec3 uCamPos;
             uniform float uNightFactor;
+            uniform float uRainWetness;
 
             void main() {
                 vec4 texSample = texture2D(uTex, vTex);
@@ -234,7 +279,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
                 // Fast-path early exit for emissive geometry (sky dome, stars, clouds, beacons, particles, signage)
                 if (matId > 1.5 && matId < 2.5) {
-                    vec3 eLit = mix(baseCol * 1.06, baseCol * 1.35, uNightFactor);
+                    vec3 eLit = mix(baseCol * 1.08, baseCol * 1.38, uNightFactor);
                     float fogE = clamp((camLen - 55.0) / 165.0, 0.0, 0.85) * 0.28;
                     gl_FragColor = vec4(mix(eLit, uFogColor, fogE), uColorTint.a);
                     return;
@@ -242,31 +287,58 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
                 vec3 n = normalize(vNormal + vec3(0.0, 0.0001, 0.0));
                 vec3 viewDir = (camLen > 0.0001) ? (toCam / camLen) : vec3(0.0, 0.0, 1.0);
+                float ndv = max(dot(n, viewDir), 0.0);
 
                 float specStrength = 0.06;
-                if (matId > 5.5) {
-                    specStrength = 0.0;
+                float waterFres = 0.0;
+                float organicSss = 0.0;
+                if (matId > 9.5) {
+                    // SKIN_ORGANIC: warm subsurface scatter wrap + subtle organic satin sheen
+                    organicSss = 1.0;
+                    specStrength = 0.18;
+                } else if (matId > 8.5) {
+                    // CLEARCOAT: automotive metallic lacquer & aerospace paint Fresnel reflection
+                    float omC = 1.0 - ndv;
+                    float coatFres = omC * omC * omC;
+                    vec3 skyReflC = mix(uFogColor * 1.10, vec3(0.72, 0.86, 1.0), (n.y * 0.5 + 0.5) * (1.0 - uNightFactor));
+                    baseCol = mix(baseCol, skyReflC, coatFres * 0.42);
+                    specStrength = 0.88;
+                } else if (matId > 7.5) {
+                    specStrength = 0.10;
+                } else if (matId > 5.5) {
+                    specStrength = 0.02;
                 } else if (matId > 4.5) {
-                    specStrength = 0.14;
+                    specStrength = 0.16;
                 } else if (matId > 3.5) {
-                    specStrength = 0.28;
+                    specStrength = 0.34;
                 } else if (matId > 2.5) {
-                    specStrength = 0.72;
+                    specStrength = 0.78;
                 } else if (matId > 0.5) {
                     float w1 = sin(vWorldPos.x * 2.4 + uTime * 2.2) * cos(vWorldPos.z * 2.2 - uTime * 1.8);
                     float w2 = cos(vWorldPos.x * 1.5 - uTime * 1.6) * sin(vWorldPos.z * 2.9 + uTime * 2.1);
-                    n = normalize(n + vec3(w1 * 0.085, 0.0, w2 * 0.085));
-                    baseCol += vec3(0.06, 0.13, 0.15) * (w1 * 0.5 + 0.5);
-                    specStrength = 0.80;
+                    float caustic = sin(vWorldPos.x * 3.8 + uTime * 2.5) * cos(vWorldPos.z * 3.6 - uTime * 2.1) * 0.5 + 0.5;
+                    n = normalize(n + vec3(w1 * 0.10, 0.0, w2 * 0.10));
+                    baseCol += vec3(0.05, 0.14, 0.16) * (w1 * 0.5 + 0.5) + vec3(0.03, 0.07, 0.08) * caustic;
+                    float omW = 1.0 - max(dot(n, viewDir), 0.0);
+                    waterFres = omW * omW * omW;
+                    vec3 skyRefl = mix(uFogColor * 1.14, vec3(0.46, 0.78, 0.98), 0.32 * (1.0 - uNightFactor));
+                    baseCol = mix(baseCol, skyRefl, waterFres * 0.65);
+                    specStrength = 0.92;
                 }
 
                 float ndl = max(dot(n, uSunDir), 0.0);
-                float hemi = n.y * 0.22 + 0.78;
-                vec3 skyGroundFill = mix(vec3(0.86, 0.80, 0.72), vec3(0.95, 0.98, 1.04), n.y * 0.5 + 0.5);
+                float wrapNdl = max((dot(n, uSunDir) + 0.22 + organicSss * 0.16) / (1.22 + organicSss * 0.16), 0.0);
+                float hemi = n.y * 0.24 + 0.76;
+                float golden = clamp(1.0 - uSunDir.y * 2.1, 0.0, 1.0) * (1.0 - uNightFactor);
+                vec3 skyGroundFill = mix(vec3(0.84, 0.78, 0.70), mix(vec3(0.95, 0.98, 1.05), vec3(1.05, 0.88, 0.72), golden * 0.5), n.y * 0.5 + 0.5);
+                if (organicSss > 0.5) {
+                    float backScatter = clamp(1.0 - abs(dot(n, uSunDir)), 0.0, 1.0) * (1.0 - ndv);
+                    baseCol += vec3(0.07, 0.035, 0.025) * backScatter;
+                }
                 float rim = 0.0;
-                if (camLen < 45.0) {
-                    float om = max(1.0 - max(dot(n, viewDir), 0.0), 0.0);
-                    rim = om * om * 0.12;
+                if (camLen < 48.0) {
+                    float om = 1.0 - ndv;
+                    rim = om * om * (0.14 + golden * 0.10 + organicSss * 0.10);
                 }
 
                 // Bounding-guarded indoor check: skips 20 step() ops for outdoor/sky/pier pixels
@@ -294,11 +366,21 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 }
 
                 float sunVis = mix(1.0, 0.42, indoor);
-                float baseAmb = mix(mix(0.58, 0.34, uNightFactor), mix(0.50, 0.32, uNightFactor), indoor) * hemi;
-                float diffuse = ndl * mix(0.52, 0.24, uNightFactor) * sunVis;
+                float baseAmb = mix(mix(0.56, 0.34, uNightFactor), mix(0.50, 0.32, uNightFactor), indoor) * hemi;
+                float diffuse = mix(ndl, wrapNdl, 0.35) * mix(0.56, 0.25, uNightFactor) * sunVis;
+
+                // Rain wetness puddle reflections on outdoor upward-facing surfaces
+                if (uRainWetness > 0.04 && indoor < 0.5 && n.y > 0.72 && (matId < 0.5 || matId > 1.5)) {
+                    float pNoise = sin(vWorldPos.x * 0.45) * cos(vWorldPos.z * 0.45) + sin(vWorldPos.x * 1.15 - vWorldPos.z * 0.95) * 0.45;
+                    float puddle = smoothstep(0.22, 0.78, pNoise) * uRainWetness;
+                    baseCol *= mix(1.0, 0.76, puddle * 0.85);
+                    specStrength = max(specStrength, puddle * 0.78);
+                    float fresWet = (1.0 - ndv) * (1.0 - ndv);
+                    baseCol = mix(baseCol, uFogColor * 1.08, puddle * fresWet * 0.42);
+                }
 
                 float floorRelY = (vWorldPos.y > 3.90) ? max(vWorldPos.y - 4.13, 0.0) : max(vWorldPos.y, 0.0);
-                float groundAo = mix(0.85, 1.0, clamp(floorRelY * 1.6, 0.0, 1.0));
+                float groundAo = mix(0.84, 1.0, clamp(floorRelY * 1.6, 0.0, 1.0));
 
                 float extraLight = 0.0;
                 vec3 lightCol = vec3(1.0, 0.92, 0.78);
@@ -312,22 +394,22 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                             extraLight = (1.0 / (1.0 + 0.14 * dot(dL1, dL1))
                                 + 1.0 / (1.0 + 0.14 * dot(dL2, dL2))
                                 + 1.0 / (1.0 + 0.16 * dot(dL3, dL3))
-                                + 1.0 / (1.0 + 0.12 * dot(dL4, dL4))) * 0.48;
+                                + 1.0 / (1.0 + 0.12 * dot(dL4, dL4))) * 0.50;
                         } else {
                             vec3 dL5 = vec3(-5.5, 6.65, -4.8) - vWorldPos;
                             vec3 dL6 = vec3(6.8, 6.65, -4.8) - vWorldPos;
                             extraLight = (1.0 / (1.0 + 0.11 * dot(dL5, dL5))
-                                + 1.0 / (1.0 + 0.11 * dot(dL6, dL6))) * 0.48;
+                                + 1.0 / (1.0 + 0.11 * dot(dL6, dL6))) * 0.50;
                         }
                     } else if (vetIndoor > 0.5) {
                         vec3 dL7 = vec3(40.5, 3.05, -3.5) - vWorldPos;
-                        extraLight = (1.0 / (1.0 + 0.10 * dot(dL7, dL7))) * 0.48;
+                        extraLight = (1.0 / (1.0 + 0.10 * dot(dL7, dL7))) * 0.50;
                     } else if (policeIndoor > 0.5) {
                         vec3 dL8 = vec3(-42.0, 3.05, -3.5) - vWorldPos;
-                        extraLight = (1.0 / (1.0 + 0.10 * dot(dL8, dL8))) * 0.48;
+                        extraLight = (1.0 / (1.0 + 0.10 * dot(dL8, dL8))) * 0.50;
                     } else {
                         vec3 dL9 = vec3(62.5, 3.15, -3.5) - vWorldPos;
-                        extraLight = (1.0 / (1.0 + 0.09 * dot(dL9, dL9))) * 0.48;
+                        extraLight = (1.0 / (1.0 + 0.09 * dot(dL9, dL9))) * 0.50;
                     }
                 } else if (uNightFactor > 0.02 && abs(vWorldPos.x - 13.0) < 34.0 && abs(vWorldPos.z - 4.67) < 22.0 && vWorldPos.y < 8.5) {
                     vec3 dS1 = vec3(-6.0, 2.95, 4.67) - vWorldPos;
@@ -337,28 +419,30 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     extraLight = (1.0 / (1.0 + 0.06 * dot(dS1, dS1))
                         + 1.0 / (1.0 + 0.06 * dot(dS2, dS2))
                         + 1.0 / (1.0 + 0.06 * dot(dS3, dS3))
-                        + 1.0 / (1.0 + 0.06 * dot(dS4, dS4))) * (0.14 + 0.78 * uNightFactor);
-                    lightCol = vec3(1.0, 0.85, 0.58);
+                        + 1.0 / (1.0 + 0.06 * dot(dS4, dS4))) * (0.16 + 0.82 * uNightFactor);
+                    lightCol = vec3(1.0, 0.84, 0.56);
                 }
 
                 float spec = 0.0;
-                if (specStrength > 0.0 && ndl > 0.0 && camLen < 52.0) {
+                if (specStrength > 0.0 && ndl > 0.0 && camLen < 56.0) {
                     vec3 halfVec = normalize(uSunDir + viewDir);
                     float ndh = max(dot(n, halfVec), 0.0);
                     float s2 = ndh * ndh;
                     float s4 = s2 * s2;
                     float s8 = s4 * s4;
-                    float sTerm = (matId > 0.5 && matId < 4.5) ? (s8 * s8 * s4) : s8;
-                    spec = sTerm * specStrength * mix(1.0, 0.52, uNightFactor);
+                    float isSharpSpec = ((matId > 0.5 && matId < 4.5) || (matId > 8.5 && matId < 9.5)) ? 1.0 : 0.0;
+                    float sTerm = mix(s8, s8 * s8 * s4, isSharpSpec);
+                    spec = sTerm * specStrength * mix(1.0, 0.55, uNightFactor);
                 }
 
                 vec3 specCol = (matId > 0.5 && matId < 1.5)
                     ? mix(vec3(1.0, 0.96, 0.84), vec3(0.76, 0.88, 1.0), uNightFactor)
-                    : vec3(1.0, 0.97, 0.90);
+                    : mix(vec3(1.0, 0.97, 0.90), vec3(1.0, 0.86, 0.65), golden * 0.55);
                 vec3 lit = baseCol * skyGroundFill * groundAo * (vec3(baseAmb + diffuse + rim) + lightCol * extraLight) + specCol * spec;
-                lit = (lit / (lit + vec3(0.68))) * 1.46;
+                // Filmic tone curve for crisp highlights and rich shader contrast
+                lit = (lit * (2.25 * lit + vec3(0.04))) / (lit * (2.15 * lit + vec3(0.62)) + vec3(0.16));
 
-                float fog = clamp((camLen - 48.0) / 145.0, 0.0, 0.92);
+                float fog = clamp((camLen - 52.0) / 145.0, 0.0, 0.92);
                 vec3 finalCol = mix(lit, uFogColor, fog);
                 float outAlpha = uColorTint.a;
                 if (matId > 2.5 && matId < 3.5) {
@@ -417,6 +501,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         uFogColorLoc = GLES20.glGetUniformLocation(program, "uFogColor")
         uCamPosLoc = GLES20.glGetUniformLocation(program, "uCamPos")
         uNightFactorLoc = GLES20.glGetUniformLocation(program, "uNightFactor")
+        uRainWetnessLoc = GLES20.glGetUniformLocation(program, "uRainWetness")
 
         textures.loadAll()
 
@@ -429,18 +514,50 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         unitWedge = World3DMeshBuilder.buildUnitWedge()
         unitCapsule = World3DMeshBuilder.buildUnitCapsule(5, 8)
         unitTorso = World3DMeshBuilder.buildUnitTaperedTorso()
-        unitFishBody = World3DMeshBuilder.buildUnitFishBody(8, 8)
-        unitBirdBody = World3DMeshBuilder.buildUnitBirdBody(7, 8)
+        unitFishBody = World3DMeshBuilder.buildUnitFishBody(18, 18)
+        unitDiscusBody = World3DOrganicMeshes.buildDiscusAngelfishBody(16, 18)
+        unitSharkMesh = World3DOrganicMeshes.buildSculptedSharkMesh(18, 16)
+        unitMantaMesh = World3DOrganicMeshes.buildSculptedMantaMesh()
+        unitSeahorseMesh = World3DOrganicMeshes.buildSculptedSeahorseMesh()
+        unitSnailShell = World3DOrganicMeshes.buildSculptedSnailShell()
+        unitShrimpBody = World3DOrganicMeshes.buildSculptedShrimpBody()
+        unitSweptFin = World3DOrganicMeshes.buildSweptFin()
+        unitBirdBody = World3DMeshBuilder.buildUnitBirdBody(14, 16)
+        unitBirdHead = World3DOrganicMeshes.buildSculptedBirdHead(12, 16)
+        unitBirdTalons = World3DOrganicMeshes.buildBirdTalons()
         unitBirdWing = World3DMeshBuilder.buildUnitBirdWing()
         unitTailFin = World3DMeshBuilder.buildUnitTailFin()
-        unitFlowingFin = World3DMeshBuilder.buildUnitFlowingFin(4)
+        unitFlowingFin = World3DMeshBuilder.buildUnitFlowingFin(12)
         unitHookBeak = World3DMeshBuilder.buildUnitHookBeak()
-        unitLeafCluster = World3DMeshBuilder.buildUnitLeafCluster(4)
-        unitHumanHead = World3DMeshBuilder.buildUnitHumanHead(8, 10)
-        unitHairCap = World3DMeshBuilder.buildUnitHairCap(6, 10)
-        unitLimb = World3DMeshBuilder.buildUnitLimb(4, 8)
+        unitToucanBill = World3DOrganicMeshes.buildToucanBill()
+        unitDragonBody = World3DOrganicMeshes.buildDragonBodyMesh()
+        unitCrystalJelly = World3DOrganicMeshes.buildCrystalJellyMesh()
+        unitLeafCluster = World3DMeshBuilder.buildUnitLeafCluster(5)
+        unitHumanHead = World3DMeshBuilder.buildUnitHumanHead(16, 24)
+        unitHairCap = World3DMeshBuilder.buildUnitHairCap(10, 20)
+        unitLimb = World3DMeshBuilder.buildUnitLimb(6, 10)
         unitHand = World3DMeshBuilder.buildUnitHand()
         unitShoe = World3DMeshBuilder.buildUnitShoe()
+        unitCarChassis = World3DMeshBuilder.buildUnitCarChassis()
+        unitSportChassis = World3DVehicleMeshes.buildDetailedCarChassis(isSport = true)
+        unitSuvChassis = World3DVehicleMeshes.buildDetailedSuvChassis()
+        unitPickupBody = World3DVehicleMeshes.buildDetailedPickupBody()
+        unitVanBody = World3DVehicleMeshes.buildDetailedVanBody()
+        unitTruckCab = World3DVehicleMeshes.buildDetailedTruckCab()
+        unitCarCabin = World3DMeshBuilder.buildUnitCarCabin()
+        unitTreadedTire = World3DVehicleMeshes.buildTreadedTire(20)
+        unitAlloyRim = World3DVehicleMeshes.buildMultiSpokeAlloyRim()
+        unitMotoFrame = World3DVehicleMeshes.buildSculptedMotoFrame()
+        unitBoatHull = World3DMeshBuilder.buildUnitBoatHull()
+        unitCurvedSail = World3DVehicleMeshes.buildCurvedSail()
+        unitSupersonicJet = World3DVehicleMeshes.buildSupersonicJetAirframe()
+        unitJetCanopy = World3DVehicleMeshes.buildJetBubbleCanopy(10, 14)
+        unitPropPlaneAirframe = World3DVehicleMeshes.buildPropPlaneAirframe()
+        unitTwistedProp = World3DVehicleMeshes.buildTwistedPropeller()
+        unitHeliFuselage = World3DVehicleMeshes.buildSculptedHeliFuselage()
+        unitSteeringWheel = World3DVehicleMeshes.buildSteeringWheelTorus(18, 8)
+        unitPlaneFuselage = World3DMeshBuilder.buildUnitPlaneFuselage()
+        unitAeroWing = World3DMeshBuilder.buildUnitAeroWing()
         unitCageWiresRegular = World3DMeshBuilder.buildCageWireframe(isAviary = false)
         unitCageWiresAviary = World3DMeshBuilder.buildCageWireframe(isAviary = true)
         unitRainCluster = World3DMeshBuilder.buildRainClusterMesh()
@@ -542,72 +659,103 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
         }
 
+        val activeCutscene = state.activeCutscene
         val activeVehicle = state.player.activeVehicle
-        val isMounted = activeVehicle != VehicleType.NONE
+        val isMounted = activeVehicle != VehicleType.NONE && activeCutscene == null
         val isThirdPersonVehicle = isMounted && !state.vehicleCockpitView
 
         val speedNormFov = if (isMounted) {
             (abs(state.vehicleSpeedMps) / 28f).coerceIn(0f, 1f)
         } else 0f
-        val targetFov = 58f + speedNormFov * 7.5f
+        val targetFov = if (activeCutscene != null) 54f else 58f + speedNormFov * 7.5f
         if (abs(targetFov - currentFov) > 0.05f) {
             currentFov += (targetFov - currentFov) * 0.14f
             Matrix.perspectiveM(projMatrix, 0, currentFov, surfaceAspect, 0.22f, 240f)
         }
 
-        val yawRad = Math.toRadians(state.yawDeg.toDouble())
-        val effectivePitchDeg = (state.pitchDeg + (if (isMounted) state.vehiclePitchDeg * 0.48f else 0f)).coerceIn(-46f, 46f)
-        val pitchRad = Math.toRadians(effectivePitchDeg.toDouble())
-        val lookX = (sin(yawRad) * cos(pitchRad)).toFloat()
-        val lookY = sin(pitchRad).toFloat()
-        val lookZ = (-cos(yawRad) * cos(pitchRad)).toFloat()
-
-        val rightX = cos(yawRad).toFloat()
-        val rightZ = sin(yawRad).toFloat()
-        val rollRad = Math.toRadians((if (isMounted) state.vehicleRollDeg * 0.55f else 0f).toDouble())
-        val sinRoll = sin(rollRad).toFloat()
-        val camUpX = rightX * sinRoll
-        val camUpY = cos(rollRad).toFloat()
-        val camUpZ = rightZ * sinRoll
-
         val camX: Float
         val camY: Float
         val camZ: Float
-        if (isThirdPersonVehicle) {
-            val backDist = when {
-                activeVehicle.isAircraft || activeVehicle.styleTag == "TRUCK" ||
-                    activeVehicle.styleTag == "CARGO_SHIP" || activeVehicle.styleTag == "YACHT" -> 8.8f
-                activeVehicle.styleTag == "SAILBOAT" -> 7.2f
-                activeVehicle.styleTag == "BOAT" -> 6.6f
-                activeVehicle.styleTag in TWO_WHEEL_STYLES -> 5.0f
-                else -> 6.4f
-            } + speedNormFov * 1.15f
-            val upDist = when {
-                activeVehicle.isAircraft || activeVehicle.styleTag == "CARGO_SHIP" || activeVehicle.styleTag == "YACHT" -> 3.3f
-                activeVehicle.styleTag == "TRUCK" -> 2.9f
-                else -> 2.4f
-            }
-            val targetY = state.playerFloorY + state.walkBobY * 0.45f + (if (activeVehicle.isAircraft) 1.0f else 1.15f)
-            val chaseSteerOffset = state.vehicleSteerNorm * 0.42f
-            camX = state.playerX - lookX * backDist - rightX * chaseSteerOffset
-            camZ = state.playerZ - lookZ * backDist - rightZ * chaseSteerOffset
-            camY = (state.playerFloorY + state.walkBobY * 0.65f + upDist - lookY * 2.2f).coerceAtLeast(state.playerFloorY + 0.9f)
-            Matrix.setLookAtM(
-                viewMatrix, 0,
-                camX, camY, camZ,
-                state.playerX + lookX * 3.0f, targetY + lookY * 2.0f, state.playerZ + lookZ * 3.0f,
-                camUpX, camUpY, camUpZ
-            )
-        } else {
-            camX = state.playerX + rightX * state.walkSwayX
-            camY = state.playerY + state.walkBobY
-            camZ = state.playerZ + rightZ * state.walkSwayX
+        val lookX: Float
+        val lookY: Float
+        val lookZ: Float
+        val rightX: Float
+        val rightZ: Float
+        if (activeCutscene != null) {
+            val pose = com.example.game.model.CutsceneCatalog.evaluateCameraPose(activeCutscene.def, activeCutscene.elapsedSec)
+            camX = pose.camX
+            camY = pose.camY
+            camZ = pose.camZ
+            val cyRad = Math.toRadians(pose.yawDeg.toDouble())
+            val cpRad = Math.toRadians(pose.pitchDeg.toDouble())
+            lookX = (sin(cyRad) * cos(cpRad)).toFloat()
+            lookY = sin(cpRad).toFloat()
+            lookZ = (-cos(cyRad) * cos(cpRad)).toFloat()
+            rightX = cos(cyRad).toFloat()
+            rightZ = sin(cyRad).toFloat()
             Matrix.setLookAtM(
                 viewMatrix, 0,
                 camX, camY, camZ,
                 camX + lookX, camY + lookY, camZ + lookZ,
-                camUpX, camUpY, camUpZ
+                0f, 1f, 0f
             )
+        } else {
+            val yawRad = Math.toRadians(state.yawDeg.toDouble())
+            val shakeAmt = state.cameraShake.coerceIn(0f, 0.65f)
+            val shakePitch = if (shakeAmt > 0.005f) sin(state.simTimeSec * 46f) * shakeAmt * 8f else 0f
+            val stumbleRoll = if (state.stumbleTimerSec > 0f) sin(state.simTimeSec * 28f) * 7.5f * state.stumbleTimerSec else 0f
+            val effectivePitchDeg = (state.pitchDeg + shakePitch + (if (isMounted) state.vehiclePitchDeg * 0.48f else 0f)).coerceIn(-48f, 48f)
+            val pitchRad = Math.toRadians(effectivePitchDeg.toDouble())
+            lookX = (sin(yawRad) * cos(pitchRad)).toFloat()
+            lookY = sin(pitchRad).toFloat()
+            lookZ = (-cos(yawRad) * cos(pitchRad)).toFloat()
+
+            rightX = cos(yawRad).toFloat()
+            rightZ = sin(yawRad).toFloat()
+            val rollRad = Math.toRadians(((if (isMounted) state.vehicleRollDeg * 0.55f else 0f) + stumbleRoll).toDouble())
+            val sinRoll = sin(rollRad).toFloat()
+            val camUpX = rightX * sinRoll
+            val camUpY = cos(rollRad).toFloat()
+            val camUpZ = rightZ * sinRoll
+
+            if (isThirdPersonVehicle) {
+                val backDist = when {
+                    activeVehicle.isAircraft || activeVehicle.styleTag == "TRUCK" ||
+                        activeVehicle.styleTag == "CARGO_SHIP" || activeVehicle.styleTag == "YACHT" -> 8.8f
+                    activeVehicle.styleTag == "SAILBOAT" -> 7.2f
+                    activeVehicle.styleTag == "BOAT" -> 6.6f
+                    activeVehicle.styleTag in TWO_WHEEL_STYLES -> 5.0f
+                    else -> 6.4f
+                } + speedNormFov * 1.15f
+                val upDist = when {
+                    activeVehicle.isAircraft || activeVehicle.styleTag == "CARGO_SHIP" || activeVehicle.styleTag == "YACHT" -> 3.3f
+                    activeVehicle.styleTag == "TRUCK" -> 2.9f
+                    else -> 2.4f
+                }
+                val targetY = state.playerFloorY + state.walkBobY * 0.45f + (if (activeVehicle.isAircraft) 1.0f else 1.15f)
+                val chaseSteerOffset = state.vehicleSteerNorm * 0.42f
+                camX = state.playerX - lookX * backDist - rightX * chaseSteerOffset
+                camZ = state.playerZ - lookZ * backDist - rightZ * chaseSteerOffset
+                camY = (state.playerFloorY + state.walkBobY * 0.65f + upDist - lookY * 2.2f).coerceAtLeast(state.playerFloorY + 0.9f)
+                Matrix.setLookAtM(
+                    viewMatrix, 0,
+                    camX, camY, camZ,
+                    state.playerX + lookX * 3.0f, targetY + lookY * 2.0f, state.playerZ + lookZ * 3.0f,
+                    camUpX, camUpY, camUpZ
+                )
+            } else {
+                val joltX = if (shakeAmt > 0.005f) cos(state.simTimeSec * 52f) * shakeAmt * 0.14f else 0f
+                val joltY = if (shakeAmt > 0.005f) sin(state.simTimeSec * 38f) * shakeAmt * 0.12f else 0f
+                camX = state.playerX + rightX * state.walkSwayX + joltX
+                camY = state.playerY + state.walkBobY + joltY
+                camZ = state.playerZ + rightZ * state.walkSwayX
+                Matrix.setLookAtM(
+                    viewMatrix, 0,
+                    camX, camY, camZ,
+                    camX + lookX, camY + lookY, camZ + lookZ,
+                    camUpX, camUpY, camUpZ
+                )
+            }
         }
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
@@ -616,6 +764,12 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val sunY = sunPosScratch[1]
         val sunZ = sunPosScratch[2]
         val sunLen = sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ).coerceAtLeast(1f)
+        val rainWetness = when (weather) {
+            DynamicWeatherType.STORM -> 1.0f
+            DynamicWeatherType.RAIN -> 0.82f
+            DynamicWeatherType.SNOW -> 0.30f
+            else -> 0.0f
+        }
 
         GLES20.glUseProgram(program)
         if (uTexLoc >= 0) GLES20.glUniform1i(uTexLoc, 0)
@@ -624,6 +778,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         if (uFogColorLoc >= 0) GLES20.glUniform3f(uFogColorLoc, fogR, fogG, fogB)
         if (uCamPosLoc >= 0) GLES20.glUniform3f(uCamPosLoc, camX, camY, camZ)
         if (uNightFactorLoc >= 0) GLES20.glUniform1f(uNightFactorLoc, nightFactor)
+        if (uRainWetnessLoc >= 0) GLES20.glUniform1f(uRainWetnessLoc, rainWetness)
 
         // ============================================================
         // PASS 1: OPAQUE TEXTURED 3D WORLD (SPATIALLY CHUNK-CULLED!)
@@ -1132,51 +1287,22 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
         }
 
-        // Live Moving Avenue & Boulevard City Traffic + Red-Light Braking + Parked Street Vehicles
-        val dtTraffic = if (lastTrafficStepTime < 0f) 0.016f else (state.simTimeSec - lastTrafficStepTime).coerceIn(0f, 0.09f)
-        lastTrafficStepTime = state.simTimeSec
-        val trafficCap = if (indoorFarSkip || modalOpen) 0 else (CITY_TRAFFIC_ROUTES.size * preset.trafficScale * adaptiveQuality).toInt().coerceIn(1, CITY_TRAFFIC_ROUTES.size)
+        // Live Moving Avenue & Boulevard City Traffic synced 1:1 with CityTrafficManager physics!
+        val poses = com.example.game.model.CityTrafficManager.poses
+        val trafficCap = if (indoorFarSkip || modalOpen) 0 else (poses.size * preset.trafficScale * adaptiveQuality).toInt().coerceIn(1, poses.size)
         for (i in 0 until trafficCap) {
-            val tr = CITY_TRAFFIC_ROUTES[i]
-            val dxSpan = tr.x2 - tr.x1
-            val dzSpan = tr.z2 - tr.z1
-            val len = tr.routeLen
-            if (trafficDist[i] < 0f) trafficDist[i] = tr.phase % len
-            val curProg = (trafficDist[i] / len).coerceIn(0f, 1f)
-            val curX = tr.x1 + dxSpan * curProg
-            var isRedStop = false
-            if (tr.z1 == 6.6f || tr.z1 == 9.2f) {
-                val dirX = if (dxSpan >= 0f) 1f else -1f
-                val tlList = com.example.game.engine.WorldExpansionEngine.boulevardTrafficLights
-                for (ti in tlList.indices) {
-                    val tl = tlList[ti]
-                    val ahead = (tl.x - curX) * dirX
-                    if (ahead in 2.6f..9.2f) {
-                        val sig = com.example.game.engine.WorldExpansionEngine.trafficLightSignal(state.simTimeSec, tl.phaseOffsetSec)
-                        if (sig != com.example.game.engine.WorldExpansionEngine.TrafficSignalColor.GREEN) {
-                            isRedStop = true
-                            break
-                        }
-                    }
-                }
-            }
-            trafficStopped[i] = isRedStop
-            if (!isRedStop) {
-                trafficDist[i] = (trafficDist[i] + tr.speed * dtTraffic) % len
-            }
-            val prog = (trafficDist[i] / len).coerceIn(0f, 1f)
-            val vx = tr.x1 + dxSpan * prog
-            val vz = tr.z1 + dzSpan * prog
-            if (!isVisible(vx, vz, 3.2f, camX, camZ, lookX, lookZ, 44f * drawScale)) continue
+            val pose = poses[i]
+            if (!pose.active) continue
+            if (!isVisible(pose.x, pose.z, 3.2f, camX, camZ, lookX, lookZ, 48f * drawScale)) continue
             drawVehicle3D(
-                type = tr.vehicle,
-                x = vx,
+                type = pose.vehicle,
+                x = pose.x,
                 y = 0f,
-                z = vz,
-                yawDeg = tr.yawDeg,
+                z = pose.z,
+                yawDeg = pose.yawDeg,
                 time = state.simTimeSec,
-                highDetail = isWithinDistSq(vx, vz, camX, camZ, 121f * detailSqScale),
-                wheelSpinDeg = if (isRedStop) 0f else (state.simTimeSec * tr.speed * 112f) % 360f
+                highDetail = isWithinDistSq(pose.x, pose.z, camX, camZ, 169f * detailSqScale),
+                wheelSpinDeg = pose.wheelSpinDeg
             )
         }
         if (!indoorFarSkip) {
@@ -1715,19 +1841,15 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // Soft Ground Contact Shadows under Moving Traffic, Patrol Cruiser, Parked Cars & Garden Props
         val renderContactShadows = !modalOpen && preset != GraphicsPreset.TURBO && preset != GraphicsPreset.ECO && adaptiveQuality >= 0.76f
         if (renderContactShadows && !indoorFarSkip) {
+            val trafficCap = com.example.game.model.CityTrafficManager.poses.size
             for (i in 0 until trafficCap) {
-                val tr = CITY_TRAFFIC_ROUTES[i]
-                val dxSpan = tr.x2 - tr.x1
-                val dzSpan = tr.z2 - tr.z1
-                val len = tr.routeLen
-                val prog = (trafficDist[i].coerceAtLeast(0f) / len).coerceIn(0f, 1f)
-                val vx = tr.x1 + dxSpan * prog
-                val vz = tr.z1 + dzSpan * prog
-                if (!isVisible(vx, vz, 2.4f, camX, camZ, lookX, lookZ, 34f * drawScale)) continue
-                val isLong = tr.vehicle == VehicleType.CONTAINER_HAULER || tr.vehicle == VehicleType.PANEL_VAN
-                val sx = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) (if (isLong) 5.2f else 3.8f) else 2.2f
-                val sz = if (kotlin.math.abs(tr.yawDeg) > 45f && kotlin.math.abs(tr.yawDeg) < 135f) 2.2f else (if (isLong) 5.2f else 3.8f)
-                drawPrimitive(unitCylinderLow, vx, 0.025f, vz, sx, 0.014f, sz, Color.Black, alpha = 0.24f)
+                val pose = com.example.game.model.CityTrafficManager.poses[i]
+                if (!pose.active) continue
+                if (!isVisible(pose.x, pose.z, 2.4f, camX, camZ, lookX, lookZ, 34f * drawScale)) continue
+                val isLong = pose.vehicle == VehicleType.CONTAINER_HAULER || pose.vehicle == VehicleType.PANEL_VAN
+                val sx = if (kotlin.math.abs(pose.yawDeg) > 45f && kotlin.math.abs(pose.yawDeg) < 135f) (if (isLong) 5.2f else 3.8f) else 2.2f
+                val sz = if (kotlin.math.abs(pose.yawDeg) > 45f && kotlin.math.abs(pose.yawDeg) < 135f) 2.2f else (if (isLong) 5.2f else 3.8f)
+                drawPrimitive(unitCylinderLow, pose.x, 0.025f, pose.z, sx, 0.014f, sz, Color.Black, alpha = 0.24f)
             }
             val pSpeed = if (state.activeThief != null) 10.5f else 6.8f
             val pMod = (state.simTimeSec * pSpeed) % 320f
@@ -1818,7 +1940,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // ============================================================
         // PASS 3: FIRST-PERSON VEHICLE COCKPIT OR RIGHT HAND VIEWMODEL
         // ============================================================
-        if (!isThirdPersonVehicle) {
+        if (!isThirdPersonVehicle && activeCutscene == null) {
             drawFirstPersonHandViewmodel(state)
         }
 
@@ -1973,20 +2095,23 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     private fun drawPoliceCruiser3D(x: Float, z: Float, time: Float, yawDeg: Float = 90f) {
-        textures.bind(TexSlot.WHITE)
+        textures.bind(TexSlot.METAL_PANEL)
         pushRoot(x, 0f, z, yawDeg = yawDeg)
-        // Dark navy chassis, white police doors, cabin & windshield
-        drawLocalMesh(unitCube, 0f, 0.46f, 0f, 1.85f, 0.56f, 4.10f, Color(0xFF102442))
-        drawLocalMesh(unitCube, 0f, 0.48f, 0f, 1.88f, 0.50f, 1.75f, Color(0xFFF4F7FA))
-        drawLocalMesh(unitCube, 0f, 0.94f, -0.15f, 1.56f, 0.48f, 1.95f, Color(0xFF142B4F))
-        drawLocalMesh(unitCube, 0f, 0.94f, 0.72f, 1.46f, 0.36f, 0.25f, Color(0xFF284664), rx = -16f)
-        drawLocalMesh(unitCube, 0f, 0.94f, -1.02f, 1.46f, 0.36f, 0.22f, Color(0xFF284664), rx = 16f)
-        // Four wheels + silver rims (zero allocation loop)
+        // Sculpted navy interceptor chassis, crisp white police door panels & framed tinted cabin
+        drawLocalMesh(unitCarChassis, 0f, 0.50f, 0.05f, 1.88f, 0.64f, 4.10f, Color(0xFF102442), mat = -1f)
+        drawLocalMesh(unitCube, 0f, 0.50f, -0.02f, 1.89f, 0.36f, 1.56f, Color(0xFFF4F7FA), mat = MatId.CLEARCOAT)
+        drawLocalMesh(unitCarCabin, 0f, 0.98f, -0.10f, 1.56f, 0.54f, 1.98f, Color(0xFF142B4F), mat = -1f)
+        // Headlights & Taillights
+        textures.bind(TexSlot.WHITE)
+        drawLocalMesh(unitCube, -0.62f, 0.52f, 2.11f, 0.30f, 0.13f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+        drawLocalMesh(unitCube, 0.62f, 0.52f, 2.11f, 0.30f, 0.13f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+        drawLocalMesh(unitCube, -0.62f, 0.54f, -2.01f, 0.30f, 0.11f, 0.05f, Color(0xFFFF2A2A), mat = MatId.EMISSIVE)
+        drawLocalMesh(unitCube, 0.62f, 0.54f, -2.01f, 0.30f, 0.11f, 0.05f, Color(0xFFFF2A2A), mat = MatId.EMISSIVE)
+        // Four treaded tires + multi-spoke alloy rims
         for (i in 0 until 4) {
             val wx = CRUISER_WHEEL_X[i]
             val wz = CRUISER_WHEEL_Z[i]
-            drawLocalMesh(unitCylinder, wx, 0.28f, wz, 0.56f, 0.22f, 0.56f, Color(0xFF15181C), rz = 90f)
-            drawLocalMesh(unitCylinderLow, wx + (if (wx > 0f) 0.03f else -0.03f), 0.28f, wz, 0.32f, 0.20f, 0.32f, Color(0xFFB8C4D0), rz = 90f)
+            drawSpinningWheel3D(wx, 0.28f, wz, 0.56f, 0.22f, 0.34f, Color(0xFFCFD8DC), 0f, 0f, highDetail = true)
         }
         // Flashing Red & Blue Siren Lightbar
         val flashRed = ((time * 5.2f).toInt() % 2) == 0
@@ -2247,20 +2372,25 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         // Ticket Booth Glowing Beacon at Entrance (-125, 16)
         drawPrimitive(unitCylinderLow, -125f, 0.25f, 16.0f, 1.8f, 0.08f, 1.8f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
         drawPrimitive(unitSphereLow, -125f, 2.2f + sin(t * 3.2f) * 0.12f, 16.0f, 0.42f, 0.42f, 0.42f, Color(0xFFFFD54F), mat = MatId.EMISSIVE)
-        // Orbiting 3D Sharks & Rays inside Central Marine Pool (-125, 31)
+        // Orbiting Sculpted 3D Reef Sharks & Manta Rays inside Central Marine Pool (-125, 31)
         val count = if (isWithinDistSq(-125f, 31f, camX, camZ, 900f * detailSqScale)) 4 else 2
+        textures.bind(TexSlot.SCALES)
         for (i in 0 until count) {
             val ang = t * (0.55f + i * 0.12f) + i * 1.57f
             val rx = 8.2f - i * 1.3f
             val rz = 4.5f - i * 0.5f
             val sx = -125f + cos(ang) * rx
             val sz = 31f + sin(ang) * rz
-            val yaw = Math.toDegrees(atan2((-sin(ang) * rx).toDouble(), (cos(ang) * rz).toDouble())).toFloat()
+            val vx = -sin(ang) * rx
+            val vz = cos(ang) * rz
+            val yaw = Math.toDegrees(atan2(-vz.toDouble(), vx.toDouble())).toFloat()
             val finCol = if (i % 2 == 0) Color(0xFF455A64) else Color(0xFF00ACC1)
             pushRoot(sx, 0.72f, sz, yawDeg = yaw)
-            drawLocalMesh(unitFishBody, 0f, 0f, 0f, 0.45f, 0.42f, 1.85f, finCol)
-            drawLocalMesh(unitWedge, 0f, 0.36f, -0.1f, 0.08f, 0.45f, 0.38f, Color(0xFF263238))
-            drawLocalMesh(unitTailFin, 0f, 0f, -1.05f, 0.12f, 0.48f, 0.48f, finCol, ry = sin(t * 7f + i) * 18f)
+            if (i % 2 == 0) {
+                drawLocalMesh(unitSharkMesh, 0f, 0f, 0f, 2.05f, 0.56f, 0.62f, finCol, ry = sin(t * 7f + i) * 5f, mat = -1f)
+            } else {
+                drawLocalMesh(unitMantaMesh, 0f, 0f, 0f, 1.55f, 0.28f, 1.85f, finCol, rx = sin(t * 4.5f + i) * 6f, mat = -1f)
+            }
             pop()
         }
     }
@@ -2348,12 +2478,41 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             cy = camY - 0.14f + bob
             cz = camZ + lookZ * 1.25f - rightZ * 0.56f
         }
-        textures.bind(TexSlot.WHITE)
         pushRoot(cx, cy, cz, yawDeg = 180f - yawDeg)
-        drawLocalMesh(unitBirdBody, 0f, 0f, 0f, 0.22f, 0.18f, 0.34f, comp.primaryColor, mat = MatId.EMISSIVE)
-        drawLocalMesh(unitSphereLow, 0f, 0.10f, 0.16f, 0.15f, 0.15f, 0.15f, comp.accentColor, mat = MatId.EMISSIVE)
-        drawLocalMesh(unitBirdWing, 0.18f, 0.04f, 0f, 0.34f, 0.04f, 0.16f, comp.accentColor, rz = flap, mat = MatId.EMISSIVE)
-        drawLocalMesh(unitBirdWing, -0.18f, 0.04f, 0f, 0.34f, 0.04f, 0.16f, comp.accentColor, rz = -flap, ry = 180f, mat = MatId.EMISSIVE)
+        when {
+            comp.id == "comp_crystal_jelly" -> {
+                val pulse = 1f + sin(time * 5.2f) * 0.10f
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCrystalJelly, 0f, 0f, 0f, 0.34f * pulse, 0.38f, 0.34f * pulse, comp.primaryColor, alpha = 0.88f, mat = -1f)
+            }
+            comp.id.contains("dragon") -> {
+                textures.bind(TexSlot.SCALES)
+                drawLocalMesh(unitDragonBody, 0f, 0f, 0f, 0.44f, 0.40f, 0.52f, comp.primaryColor, mat = -1f)
+                drawLocalMesh(unitBirdWing, 0.16f, 0.06f, 0f, 0.34f, 0.05f, 0.22f, comp.accentColor, ry = -90f, rz = flap, mat = MatId.CLEARCOAT)
+                drawLocalMesh(unitBirdWing, -0.16f, 0.06f, 0f, 0.34f, 0.05f, 0.22f, comp.accentColor, ry = 90f, rz = -flap, mat = MatId.CLEARCOAT)
+            }
+            comp.id.contains("seahorse") -> {
+                textures.bind(TexSlot.SCALES)
+                pushChild(0f, 0f, 0f, ry = -90f)
+                drawLocalMesh(unitSeahorseMesh, 0f, 0f, 0f, 0.24f, 0.34f, 0.20f, comp.primaryColor, mat = -1f)
+                pop()
+            }
+            else -> {
+                textures.bind(TexSlot.FEATHER)
+                pushChild(0f, 0f, 0f, ry = -90f)
+                drawLocalMesh(unitBirdBody, 0f, 0f, 0f, 0.34f, 0.20f, 0.20f, comp.primaryColor, mat = MatId.SKIN_ORGANIC)
+                drawLocalMesh(unitBirdHead, 0.14f, 0.09f, 0f, 0.15f, 0.15f, 0.14f, comp.accentColor, mat = MatId.SKIN_ORGANIC)
+                drawLocalMesh(unitHookBeak, 0.22f, 0.08f, 0f, 0.08f, 0.08f, 0.06f, Color(0xFFF5A623))
+                drawLocalMesh(unitTailFin, -0.18f, -0.02f, 0f, 0.18f, 0.06f, 0.12f, comp.accentColor, mat = MatId.SKIN_ORGANIC)
+                pushChild(0.04f, 0.04f, 0.09f, rx = flap, ry = -16f)
+                drawLocalMesh(unitBirdWing, 0f, 0f, 0f, 0.22f, 0.10f, 0.32f, comp.accentColor, mat = MatId.SKIN_ORGANIC)
+                pop()
+                pushChild(0.04f, 0.04f, -0.09f, rx = 180f - flap, ry = 16f)
+                drawLocalMesh(unitBirdWing, 0f, 0f, 0f, 0.22f, 0.10f, 0.32f, comp.accentColor, mat = MatId.SKIN_ORGANIC)
+                pop()
+                pop()
+            }
+        }
         pop()
     }
 
@@ -2416,12 +2575,16 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             drawPrimitive(unitCube, x - 1.95f, 0.42f, z - 1.90f, 1.15f, 0.84f, 0.78f, Color(0xFF3E2723), mat = MatId.WOOD)
             drawPrimitive(unitCube, x - 1.95f, 1.24f, z - 1.90f, 1.05f, 0.78f, 0.68f, Color(0xFF29B6F6), mat = MatId.EMISSIVE)
             val swimOff = sin(time * 2.2f) * 0.25f
-            drawPrimitive(unitSphereLow, x - 1.95f + swimOff, 1.25f, z - 1.90f, 0.18f, 0.12f, 0.10f, Color(0xFFFF7043))
+            textures.bind(TexSlot.SCALES)
+            drawPrimitive(unitFishBody, x - 1.95f + swimOff, 1.25f, z - 1.90f, 0.24f, 0.14f, 0.10f, Color(0xFFFF7043), mat = MatId.SKIN_ORGANIC)
             // Right Showcase Bird Cage
+            textures.bind(TexSlot.WHITE)
             drawPrimitive(unitCylinderLow, x + 1.95f, 0.46f, z - 1.90f, 0.72f, 0.92f, 0.72f, Color(0xFF455A64))
             drawPrimitive(unitCylinderLow, x + 1.95f, 1.38f, z - 1.90f, 0.82f, 0.96f, 0.82f, Color(0xFFFFD54F), alpha = 0.6f)
             val bobBird = sin(time * 3.8f) * 0.05f
-            drawPrimitive(unitSphereLow, x + 1.95f, 1.38f + bobBird, z - 1.90f, 0.20f, 0.18f, 0.24f, accent)
+            textures.bind(TexSlot.FEATHER)
+            drawPrimitive(unitBirdBody, x + 1.95f, 1.38f + bobBird, z - 1.90f, 0.26f, 0.18f, 0.18f, accent, mat = MatId.SKIN_ORGANIC)
+            textures.bind(TexSlot.WHITE)
             // Ceiling Shop Lamp
             drawPrimitive(unitCube, x, 3.82f, z - 2.15f, 1.8f, 0.10f, 0.36f, Color(0xFFFFF8E1), mat = MatId.EMISSIVE)
             // Theme-Specific Interior Decoration
@@ -2524,11 +2687,12 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         textures.bind(TexSlot.WHITE)
         drawPrimitive(unitCube, -9.66f, 5.42f, -1.0f, 0.52f, 0.92f, 2.68f, Color(0xFF0097A7), mat = MatId.EMISSIVE)
         drawPrimitive(unitCube, -9.66f, 5.92f, -1.0f, 0.58f, 0.08f, 2.74f, Color(0xFF263238))
+        textures.bind(TexSlot.SCALES)
         for (fIdx in 0..2) {
             val fz = -1.0f + sin(time * (1.5f + fIdx * 0.4f) + fIdx * 2.1f) * 0.95f
             val fy = 5.20f + fIdx * 0.20f
             val fCol = if (fIdx == 0) Color(0xFFFF7043) else if (fIdx == 1) Color(0xFFFFCA28) else Color(0xFF80DEEA)
-            drawPrimitive(unitSphereLow, -9.55f, fy, fz, 0.08f, 0.10f, 0.18f, fCol, mat = MatId.EMISSIVE)
+            drawPrimitive(unitFishBody, -9.55f, fy, fz, 0.20f, 0.11f, 0.08f, fCol, rotY = 90f, mat = MatId.SKIN_ORGANIC)
         }
     }
 
@@ -2622,12 +2786,9 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         highDetail: Boolean
     ) {
         pushChild(wx, wy, wz, rx = wheelSpinDeg, ry = steerDeg)
-        drawLocalMesh(unitCylinder, 0f, 0f, 0f, diameter, width, diameter, Color(0xFF14171A), rz = 90f)
+        drawLocalMesh(unitTreadedTire, 0f, 0f, 0f, width, diameter, diameter, Color(0xFF14171A), mat = MatId.STANDARD)
         if (highDetail) {
-            val sideOffset = if (wx > 0f) width * 0.52f else if (wx < 0f) -width * 0.52f else 0f
-            drawLocalMesh(unitCylinderLow, if (wx == 0f) 0f else sideOffset * 0.1f, 0f, 0f, rimDiameter, width + 0.015f, rimDiameter, rimColor, rz = 90f)
-            // Rotating cross spoke so tire spinning is unmistakably crisp at every speed
-            drawLocalMesh(unitCube, if (wx == 0f) 0f else sideOffset, 0f, 0f, if (wx == 0f) width + 0.03f else 0.03f, rimDiameter * 0.88f, 0.055f, Color(0xFF263238))
+            drawLocalMesh(unitAlloyRim, 0f, 0f, 0f, width + 0.01f, rimDiameter, rimDiameter, rimColor, mat = -1f)
         }
         pop()
     }
@@ -2681,14 +2842,14 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             "MOTO" -> {
                 drawSpinningWheel3D(0f, 0.31f, 0.84f, 0.60f, 0.15f, 0.36f, accent, wheelSpinDeg, steerNormDeg, highDetail)
                 drawSpinningWheel3D(0f, 0.31f, -0.82f, 0.60f, 0.18f, 0.36f, accent, wheelSpinDeg, 0f, highDetail)
-                drawLocalMesh(unitCube, 0f, 0.46f, 0f, 0.36f, 0.32f, 1.15f, Color(0xFF263238))
-                drawLocalMesh(unitCube, 0f, 0.78f, 0.24f, 0.42f, 0.26f, 0.56f, body)
-                drawLocalMesh(unitCube, 0f, 0.72f, -0.34f, 0.34f, 0.12f, 0.58f, Color(0xFF1C2026))
-                drawLocalMesh(unitCylinderLow, -0.11f, 0.68f, 0.64f, 0.06f, 0.74f, 0.06f, Color(0xFFCFD8DC), rx = -24f, ry = steerNormDeg * 0.6f)
-                drawLocalMesh(unitCylinderLow, 0.11f, 0.68f, 0.64f, 0.06f, 0.74f, 0.06f, Color(0xFFCFD8DC), rx = -24f, ry = steerNormDeg * 0.6f)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitMotoFrame, 0f, 0.66f, 0.04f, 0.72f, 0.62f, 1.54f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCylinderLow, -0.11f, 0.68f, 0.64f, 0.06f, 0.74f, 0.06f, Color(0xFFCFD8DC), rx = -24f, ry = steerNormDeg * 0.6f, mat = MatId.CLEARCOAT)
+                drawLocalMesh(unitCylinderLow, 0.11f, 0.68f, 0.64f, 0.06f, 0.74f, 0.06f, Color(0xFFCFD8DC), rx = -24f, ry = steerNormDeg * 0.6f, mat = MatId.CLEARCOAT)
                 drawLocalMesh(unitCube, 0f, 1.02f, 0.46f, 0.76f, 0.06f, 0.08f, Color(0xFF263238), ry = steerNormDeg * 0.6f)
-                drawLocalMesh(unitSphereLow, 0f, 0.94f, 0.72f, 0.18f, 0.18f, 0.14f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
-                drawLocalMesh(unitCube, 0f, 0.94f, -0.82f, 0.50f, 0.36f, 0.44f, accent)
+                drawLocalMesh(unitSphereLow, 0f, 0.94f, 0.74f, 0.18f, 0.18f, 0.14f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCube, 0f, 0.94f, -0.82f, 0.48f, 0.34f, 0.42f, accent, mat = MatId.CLEARCOAT)
             }
             "ATV" -> {
                 for (i in 0 until 4) {
@@ -2696,115 +2857,126 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                     val wz = VAN_WHEEL_Z[i] * 0.66f
                     drawSpinningWheel3D(wx, 0.28f, wz, 0.54f, 0.26f, 0.26f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
-                drawLocalMesh(unitCube, 0f, 0.52f, 0f, 0.96f, 0.28f, 1.48f, body)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitCube, 0f, 0.52f, 0f, 0.96f, 0.28f, 1.48f, body, mat = MatId.CLEARCOAT)
                 drawLocalMesh(unitCube, 0f, 0.74f, -0.18f, 0.44f, 0.20f, 0.72f, Color(0xFF1E2228))
-                drawLocalMesh(unitCube, 0f, 0.72f, 0.52f, 0.88f, 0.16f, 0.44f, accent)
+                drawLocalMesh(unitCube, 0f, 0.72f, 0.52f, 0.88f, 0.16f, 0.44f, accent, mat = MatId.CLEARCOAT)
                 drawLocalMesh(unitCube, 0f, 0.96f, 0.34f, 0.78f, 0.07f, 0.09f, Color(0xFF263238))
                 drawLocalMesh(unitCube, -0.26f, 0.68f, 0.75f, 0.18f, 0.11f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
                 drawLocalMesh(unitCube, 0.26f, 0.68f, 0.75f, 0.18f, 0.11f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
                 drawLocalMesh(unitCube, 0f, 0.88f, -0.68f, 0.68f, 0.32f, 0.42f, Color(0xFF37474F))
             }
             "SEDAN" -> {
-                drawLocalMesh(unitCube, 0f, 0.44f, 0.05f, 1.72f, 0.48f, 3.45f, body)
-                drawLocalMesh(unitCube, 0f, 0.92f, -0.08f, 1.42f, 0.48f, 1.65f, accent)
-                drawLocalMesh(unitCube, 0f, 0.90f, 0.68f, 1.32f, 0.38f, 0.18f, Color(0xFF284664), rx = -22f)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitCarChassis, 0f, 0.50f, 0.05f, 1.76f, 0.62f, 3.65f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 0.96f, -0.06f, 1.46f, 0.56f, 1.82f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
                 for (i in 0 until 4) {
                     val wx = VAN_WHEEL_X[i] * 0.96f
                     val wz = VAN_WHEEL_Z[i] * 0.94f
-                    drawSpinningWheel3D(wx, 0.26f, wz, 0.52f, 0.20f, 0.30f, Color(0xFFCFD8DC), wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, 0.26f, wz, 0.52f, 0.20f, 0.32f, Color(0xFFCFD8DC), wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.56f, 0.48f, 1.78f, 0.28f, 0.14f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
-                    drawLocalMesh(unitCube, 0.56f, 0.48f, 1.78f, 0.28f, 0.14f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.84f, 0.84f, 0.54f, 0.16f, 0.09f, 0.12f, body, mat = MatId.CLEARCOAT)
+                    drawLocalMesh(unitCube, 0.84f, 0.84f, 0.54f, 0.16f, 0.09f, 0.12f, body, mat = MatId.CLEARCOAT)
+                    drawLocalMesh(unitCube, -0.58f, 0.48f, 1.88f, 0.28f, 0.12f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.58f, 0.48f, 1.88f, 0.28f, 0.12f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.60f, 0.54f, -1.78f, 0.28f, 0.11f, 0.05f, Color(0xFFFF2A2A), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.60f, 0.54f, -1.78f, 0.28f, 0.11f, 0.05f, Color(0xFFFF2A2A), mat = MatId.EMISSIVE)
                 }
             }
             "SUV" -> {
-                drawLocalMesh(unitCube, 0f, 0.56f, 0.05f, 1.92f, 0.58f, 3.85f, body)
-                drawLocalMesh(unitCube, 0f, 1.14f, -0.18f, 1.70f, 0.60f, 2.35f, body)
-                drawLocalMesh(unitCube, 0f, 1.48f, -0.20f, 1.56f, 0.08f, 2.05f, accent)
-                drawLocalMesh(unitCube, 0f, 1.12f, 0.95f, 1.50f, 0.44f, 0.18f, Color(0xFF284664), rx = -18f)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitSuvChassis, 0f, 0.62f, 0.05f, 1.94f, 0.72f, 3.98f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 1.18f, -0.16f, 1.72f, 0.68f, 2.52f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCube, 0f, 1.54f, -0.22f, 1.46f, 0.06f, 2.08f, accent, mat = MatId.CLEARCOAT)
                 for (i in 0 until 4) {
                     val wx = VAN_WHEEL_X[i] * 1.06f
                     val wz = VAN_WHEEL_Z[i] * 1.08f
-                    drawSpinningWheel3D(wx, 0.34f, wz, 0.68f, 0.24f, 0.38f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, 0.34f, wz, 0.68f, 0.24f, 0.42f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.66f, 0.58f, 1.98f, 0.32f, 0.16f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
-                    drawLocalMesh(unitCube, 0.66f, 0.58f, 1.98f, 0.32f, 0.16f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.68f, 0.62f, 2.04f, 0.32f, 0.15f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.68f, 0.62f, 2.04f, 0.32f, 0.15f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.70f, 0.68f, -1.94f, 0.30f, 0.14f, 0.06f, Color(0xFFFF2A2A), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.70f, 0.68f, -1.94f, 0.30f, 0.14f, 0.06f, Color(0xFFFF2A2A), mat = MatId.EMISSIVE)
                 }
             }
             "SPORT", "SUPERCAR" -> {
                 val isSuper = type.styleTag == "SUPERCAR"
-                drawLocalMesh(unitCube, 0f, 0.38f, 0.05f, 1.88f, 0.40f, 3.78f, body)
-                drawLocalMesh(unitCube, 0f, 0.54f, 0.92f, 1.74f, 0.18f, 1.36f, body, rx = 6f)
-                drawLocalMesh(unitCube, 0f, 0.78f, -0.10f, 1.48f, 0.44f, 1.56f, Color(0xFF1A222B))
-                drawLocalMesh(unitCube, 0f, 0.80f, 0.55f, 1.38f, 0.38f, 0.18f, Color(0xFF335C7A), rx = -28f)
-                drawLocalMesh(unitCube, 0f, 0.59f, 0.10f, if (isSuper) 0.34f else 0.22f, 0.02f, 3.65f, accent)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitSportChassis, 0f, 0.42f, 0.05f, 1.92f, 0.52f, 3.92f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 0.82f, -0.10f, 1.52f, 0.48f, 1.72f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCube, 0f, 0.64f, 0.14f, if (isSuper) 0.34f else 0.22f, 0.025f, 3.65f, accent, mat = MatId.CLEARCOAT)
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.58f, 0.70f, -1.58f, 0.08f, 0.26f, 0.12f, Color(0xFF181B20))
-                    drawLocalMesh(unitCube, 0.58f, 0.70f, -1.58f, 0.08f, 0.26f, 0.12f, Color(0xFF181B20))
+                    drawLocalMesh(unitCube, -0.60f, 0.74f, -1.68f, 0.08f, 0.26f, 0.12f, Color(0xFF181B20))
+                    drawLocalMesh(unitCube, 0.60f, 0.74f, -1.68f, 0.08f, 0.26f, 0.12f, Color(0xFF181B20))
+                    drawLocalMesh(unitCube, -0.92f, 0.68f, 0.52f, 0.18f, 0.08f, 0.12f, accent, mat = MatId.CLEARCOAT)
+                    drawLocalMesh(unitCube, 0.92f, 0.68f, 0.52f, 0.18f, 0.08f, 0.12f, accent, mat = MatId.CLEARCOAT)
                 }
-                drawLocalMesh(unitCube, 0f, 0.84f, -1.62f, if (isSuper) 1.76f else 1.52f, 0.07f, 0.28f, accent)
+                drawLocalMesh(unitAeroWing, 0f, 0.88f, -1.72f, if (isSuper) 1.82f else 1.56f, 0.12f, 0.34f, accent, mat = MatId.CLEARCOAT)
                 for (i in 0 until 4) {
                     val wx = VAN_WHEEL_X[i]
                     val wz = VAN_WHEEL_Z[i] * 1.05f
-                    drawSpinningWheel3D(wx, 0.26f, wz, 0.52f, 0.22f, 0.32f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, 0.26f, wz, 0.52f, 0.22f, 0.34f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.62f, 0.42f, 1.94f, 0.32f, 0.12f, 0.06f, Color(0xFFE0F7FA), mat = MatId.EMISSIVE)
-                    drawLocalMesh(unitCube, 0.62f, 0.42f, 1.94f, 0.32f, 0.12f, 0.06f, Color(0xFFE0F7FA), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.64f, 0.45f, 2.01f, 0.34f, 0.11f, 0.06f, Color(0xFFE0F7FA), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.64f, 0.45f, 2.01f, 0.34f, 0.11f, 0.06f, Color(0xFFE0F7FA), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.64f, 0.48f, -1.90f, 0.34f, 0.10f, 0.05f, Color(0xFFFF1744), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.64f, 0.48f, -1.90f, 0.34f, 0.10f, 0.05f, Color(0xFFFF1744), mat = MatId.EMISSIVE)
                 }
             }
             "PICKUP" -> {
                 val lift = if (type == VehicleType.MONSTER_TRUCK) 0.45f else 0f
                 val wheelScale = if (type == VehicleType.MONSTER_TRUCK) 1.55f else 1.0f
-                drawLocalMesh(unitCube, 0f, 0.52f + lift, 0.15f, 1.84f, 0.54f, 3.85f, body)
-                drawLocalMesh(unitCube, 0f, 1.08f + lift, 0.62f, 1.60f, 0.64f, 1.38f, body)
-                drawLocalMesh(unitCube, 0f, 1.06f + lift, 1.30f, 1.44f, 0.44f, 0.14f, Color(0xFF1F3B5C), rx = -16f)
-                drawLocalMesh(unitCube, 0f, 0.86f + lift, -0.95f, 1.66f, 0.34f, 1.65f, body)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitPickupBody, 0f, 0.58f + lift, 0.10f, 1.84f, 0.62f, 3.88f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 1.12f + lift, 0.46f, 1.56f, 0.56f, 1.44f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
                 if (highDetail) {
-                    drawLocalMesh(unitCube, 0f, 0.92f + lift, -0.95f, 1.44f, 0.24f, 1.44f, Color(0xFF232C36))
-                    drawLocalMesh(unitCube, -0.35f, 1.06f + lift, -0.85f, 0.50f, 0.42f, 0.50f, Color(0xFFD1A06A), mat = MatId.WOOD)
-                    drawLocalMesh(unitCube, 0.34f, 1.02f + lift, -1.10f, 0.46f, 0.34f, 0.46f, accent)
+                    drawLocalMesh(unitCube, -0.35f, 1.04f + lift, -0.85f, 0.50f, 0.40f, 0.50f, Color(0xFFD1A06A), mat = MatId.WOOD)
+                    drawLocalMesh(unitCube, 0.34f, 1.00f + lift, -1.10f, 0.46f, 0.32f, 0.46f, accent)
                 }
                 for (i in 0 until 4) {
                     val wx = VAN_WHEEL_X[i] * 1.06f
                     val wz = VAN_WHEEL_Z[i] * 1.08f
                     val r = 0.32f * wheelScale
-                    drawSpinningWheel3D(wx, r, wz, 0.64f * wheelScale, 0.24f * wheelScale, 0.34f * wheelScale, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, r, wz, 0.64f * wheelScale, 0.24f * wheelScale, 0.38f * wheelScale, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.64f, 0.54f + lift, 2.08f, 0.30f, 0.16f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
-                    drawLocalMesh(unitCube, 0.64f, 0.54f + lift, 2.08f, 0.30f, 0.16f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.64f, 0.54f + lift, 2.04f, 0.30f, 0.16f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.64f, 0.54f + lift, 2.04f, 0.30f, 0.16f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
                 }
             }
             "VAN" -> {
-                drawLocalMesh(unitCube, 0f, 0.48f, 0.15f, 1.78f, 0.56f, 3.65f, body)
-                drawLocalMesh(unitCube, 0f, 1.05f, 0.55f, 1.56f, 0.60f, 1.35f, body)
-                drawLocalMesh(unitCube, 0f, 1.08f, -0.75f, 1.66f, 0.92f, 1.85f, body)
-                drawLocalMesh(unitCube, 0f, 1.08f, -0.75f, 1.70f, 0.24f, 1.45f, accent)
-                drawLocalMesh(unitCube, 0f, 1.02f, 1.24f, 1.44f, 0.42f, 0.16f, Color(0xFF284664), rx = -16f)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitVanBody, 0f, 0.60f, 0.05f, 1.78f, 0.72f, 3.70f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 1.14f, -0.25f, 1.62f, 0.64f, 2.75f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCube, 0f, 0.72f, -0.45f, 1.79f, 0.16f, 2.45f, accent, mat = MatId.CLEARCOAT)
                 for (i in 0 until 4) {
                     val wx = VAN_WHEEL_X[i]
                     val wz = VAN_WHEEL_Z[i]
-                    drawSpinningWheel3D(wx, 0.28f, wz, 0.56f, 0.20f, 0.32f, Color(0xFFB8C4D0), wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, 0.28f, wz, 0.56f, 0.20f, 0.34f, Color(0xFFB8C4D0), wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.60f, 0.50f, 1.98f, 0.30f, 0.16f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
-                    drawLocalMesh(unitCube, 0.60f, 0.50f, 1.98f, 0.30f, 0.16f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.60f, 0.52f, 1.90f, 0.30f, 0.15f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.60f, 0.52f, 1.90f, 0.30f, 0.15f, 0.05f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
                 }
             }
             "TRUCK" -> {
-                // Heavy Semi / Mega Freighter Truck with Cab + Container Trailer
-                drawLocalMesh(unitCube, 0f, 0.62f, 1.35f, 2.05f, 0.72f, 1.75f, body)
-                drawLocalMesh(unitCube, 0f, 1.38f, 1.25f, 1.92f, 0.88f, 1.45f, body)
-                drawLocalMesh(unitCube, 0f, 1.45f, 1.98f, 1.66f, 0.48f, 0.12f, Color(0xFF284664))
-                drawLocalMesh(unitCube, 0f, 1.42f, -1.05f, 2.12f, 1.72f, 3.25f, accent)
-                drawLocalMesh(unitCube, 0f, 1.42f, -1.05f, 2.16f, 0.32f, 2.95f, body)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitTruckCab, 0f, 1.02f, 1.32f, 2.05f, 1.48f, 1.85f, body, mat = -1f)
+                drawLocalMesh(unitCube, 0f, 1.42f, -1.05f, 2.12f, 1.72f, 3.25f, accent, mat = MatId.CLEARCOAT)
+                drawLocalMesh(unitCube, 0f, 1.42f, -1.05f, 2.16f, 0.32f, 2.95f, body, mat = MatId.CLEARCOAT)
+                textures.bind(TexSlot.WHITE)
                 for (i in 0 until 4) {
                     val wx = VAN_WHEEL_X[i] * 1.12f
                     val wz = VAN_WHEEL_Z[i] * 1.25f
-                    drawSpinningWheel3D(wx, 0.34f, wz, 0.68f, 0.26f, 0.34f, Color(0xFFCFD8DC), wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, 0.34f, wz, 0.68f, 0.26f, 0.38f, Color(0xFFCFD8DC), wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
                     drawLocalMesh(unitCube, -0.72f, 0.62f, 2.24f, 0.34f, 0.18f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
@@ -2813,8 +2985,10 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
             "DRONE" -> {
                 val spin = time * (980f + speedRatio * 900f)
-                drawLocalMesh(unitCube, 0f, 0.55f, 0f, 0.95f, 0.34f, 1.25f, body)
-                drawLocalMesh(unitCube, 0f, 0.32f, 0f, 0.72f, 0.26f, 0.78f, accent)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitCube, 0f, 0.55f, 0f, 0.95f, 0.34f, 1.25f, body, mat = MatId.CLEARCOAT)
+                drawLocalMesh(unitCube, 0f, 0.32f, 0f, 0.72f, 0.26f, 0.78f, accent, mat = MatId.CLEARCOAT)
+                textures.bind(TexSlot.WHITE)
                 for (i in 0 until 4) {
                     val ax = VAN_WHEEL_X[i] * 1.15f
                     val az = VAN_WHEEL_Z[i] * 0.85f
@@ -2825,104 +2999,101 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             }
             "HELI" -> {
                 val spin = time * (760f + speedRatio * 960f)
-                // Skid Landing Gear
-                drawLocalMesh(unitCylinderLow, -0.78f, 0.12f, 0f, 0.08f, 2.6f, 0.08f, Color(0xFF455A64), rx = 90f)
-                drawLocalMesh(unitCylinderLow, 0.78f, 0.12f, 0f, 0.08f, 2.6f, 0.08f, Color(0xFF455A64), rx = 90f)
-                // Helicopter Fuselage & Cockpit Canopy
-                drawLocalMesh(unitSphere, 0f, 0.92f, 0.35f, 1.55f, 1.18f, 2.65f, body)
-                drawLocalMesh(unitSphere, 0f, 1.00f, 1.18f, 1.28f, 0.84f, 1.18f, Color(0xFF4DD0E1))
-                drawLocalMesh(unitCube, 0f, 1.02f, -1.75f, 0.28f, 0.28f, 2.45f, accent)
-                drawLocalMesh(unitCube, 0f, 1.48f, -2.85f, 0.14f, 0.78f, 0.42f, body)
+                textures.bind(TexSlot.WHITE)
+                // Skid Landing Gear & Struts
+                drawLocalMesh(unitCylinderLow, -0.74f, 0.12f, 0.15f, 0.08f, 2.5f, 0.08f, Color(0xFF455A64), rx = 90f)
+                drawLocalMesh(unitCylinderLow, 0.74f, 0.12f, 0.15f, 0.08f, 2.5f, 0.08f, Color(0xFF455A64), rx = 90f)
+                drawLocalMesh(unitCylinderLow, -0.56f, 0.36f, 0.65f, 0.06f, 0.55f, 0.06f, Color(0xFF455A64), rz = -28f)
+                drawLocalMesh(unitCylinderLow, 0.56f, 0.36f, 0.65f, 0.06f, 0.55f, 0.06f, Color(0xFF455A64), rz = 28f)
+                drawLocalMesh(unitCylinderLow, -0.56f, 0.36f, -0.45f, 0.06f, 0.55f, 0.06f, Color(0xFF455A64), rz = -28f)
+                drawLocalMesh(unitCylinderLow, 0.56f, 0.36f, -0.45f, 0.06f, 0.55f, 0.06f, Color(0xFF455A64), rz = 28f)
+                // Sculpted Helicopter Fuselage + Integrated Glazed Canopy & Tail Boom
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitHeliFuselage, 0f, 1.02f, -0.45f, 2.25f, 1.68f, 5.20f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
                 // Main Rotor Mast & Spinning Blades
-                drawLocalMesh(unitCylinderLow, 0f, 1.72f, 0.2f, 0.18f, 0.52f, 0.18f, Color(0xFF263238))
-                drawLocalMesh(unitCube, 0f, 1.98f, 0.2f, 4.8f, 0.04f, 0.22f, Color(0xFF1A1E24), ry = spin)
-                drawLocalMesh(unitCube, 0f, 1.98f, 0.2f, 0.22f, 0.04f, 4.8f, accent, ry = spin)
+                drawLocalMesh(unitCylinderLow, 0f, 1.82f, 0.15f, 0.18f, 0.44f, 0.18f, Color(0xFF263238))
+                drawLocalMesh(unitCube, 0f, 2.02f, 0.15f, 4.9f, 0.04f, 0.22f, Color(0xFF1A1E24), ry = spin)
+                drawLocalMesh(unitCube, 0f, 2.02f, 0.15f, 0.22f, 0.04f, 4.9f, accent, ry = spin)
                 // Tail Rotor
-                drawLocalMesh(unitCube, 0.20f, 1.56f, -2.9f, 0.05f, 0.85f, 0.12f, accent, rx = spin)
+                drawLocalMesh(unitCube, 0.16f, 1.56f, -2.92f, 0.05f, 0.85f, 0.12f, accent, rx = spin)
             }
             "PROP_PLANE" -> {
                 val spin = time * (1120f + speedRatio * 1240f)
-                drawLocalMesh(unitCylinder, 0f, 0.78f, 0f, 0.88f, 3.6f, 0.88f, body, rx = 90f)
-                drawLocalMesh(unitCube, 0f, 0.96f, 0.35f, 4.4f, 0.12f, 0.95f, accent)
-                drawLocalMesh(unitCube, 0f, 1.22f, -1.55f, 0.12f, 0.82f, 0.64f, body)
-                drawLocalMesh(unitCube, 0f, 0.96f, -1.55f, 1.65f, 0.09f, 0.48f, accent)
-                drawLocalMesh(unitSphereLow, 0f, 0.88f, 0.55f, 0.68f, 0.55f, 0.95f, Color(0xFF4DD0E1))
-                // Spinning Nose Propeller
-                drawLocalMesh(unitCube, 0f, 0.78f, 1.88f, 1.45f, 0.14f, 0.06f, Color(0xFF263238), rz = spin)
-                drawLocalMesh(unitCube, 0f, 0.78f, 1.88f, 0.14f, 1.45f, 0.06f, accent, rz = spin)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitPropPlaneAirframe, 0f, 0.88f, 0f, 4.85f, 1.75f, 4.25f, body, mat = -1f)
+                drawLocalMesh(unitJetCanopy, 0f, 1.18f, 0.35f, 0.56f, 0.44f, 1.12f, Color(0xFF38BDF8), mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                if (highDetail) {
+                    drawLocalMesh(unitSphereLow, -2.35f, 0.96f, 0.18f, 0.12f, 0.12f, 0.12f, Color(0xFFFF3D00), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitSphereLow, 2.35f, 0.96f, 0.18f, 0.12f, 0.12f, 0.12f, Color(0xFF00E676), mat = MatId.EMISSIVE)
+                }
+                drawLocalMesh(unitTwistedProp, 0f, 0.88f, 2.16f, 1.42f, 1.42f, 0.36f, accent, rz = spin, mat = -1f)
             }
             "JET", "ROCKET" -> {
                 val isRocket = type.styleTag == "ROCKET"
-                drawLocalMesh(unitCylinder, 0f, 0.86f, 0f, 1.05f, 4.6f, 1.05f, body, rx = 90f)
-                drawLocalMesh(unitCone, 0f, 0.86f, 2.75f, 1.02f, 1.25f, 1.02f, accent, rx = 90f)
-                drawLocalMesh(unitCube, 0f, 0.82f, -0.35f, 4.8f, 0.10f, 1.45f, body, ry = 18f)
-                drawLocalMesh(unitCube, 0f, 1.42f, -1.85f, 0.12f, 1.15f, 0.92f, accent)
-                drawLocalMesh(unitSphere, 0f, 1.24f, 1.05f, 0.74f, 0.48f, 1.35f, Color(0xFF4DD0E1))
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitSupersonicJet, 0f, 0.98f, 0f, 4.40f, 1.65f, 5.40f, body, mat = -1f)
+                drawLocalMesh(unitJetCanopy, 0f, 1.24f, 0.92f, 0.62f, 0.48f, 1.42f, Color(0xFF4DD0E1), mat = -1f)
+                textures.bind(TexSlot.WHITE)
                 // Twin Afterburner / Plasma Thruster Glow scaled with throttle speedRatio
                 val flameCol = if (isRocket) Color(0xFF00E5FF) else Color(0xFFFF9100)
                 val flameLen = 0.85f + speedRatio * 1.15f + sin(time * 24f) * 0.08f
                 val flameW = 0.34f + speedRatio * 0.14f
-                drawLocalMesh(unitCone, -0.35f, 0.82f, -2.55f - flameLen * 0.35f, flameW, flameLen, flameW, flameCol, rx = -90f, mat = MatId.EMISSIVE)
-                drawLocalMesh(unitCone, 0.35f, 0.82f, -2.55f - flameLen * 0.35f, flameW, flameLen, flameW, flameCol, rx = -90f, mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCone, -0.45f, 0.96f, -2.75f - flameLen * 0.35f, flameW, flameLen, flameW, flameCol, rx = -90f, mat = MatId.EMISSIVE)
+                drawLocalMesh(unitCone, 0.45f, 0.96f, -2.75f - flameLen * 0.35f, flameW, flameLen, flameW, flameCol, rx = -90f, mat = MatId.EMISSIVE)
             }
             "BOAT" -> {
-                // Wooden Fishing Boat or Sleek Speedboat
-                drawLocalMesh(unitCube, 0f, 0.18f, -0.15f, 1.95f, 0.46f, 4.2f, body)
-                drawLocalMesh(unitWedge, 0f, 0.22f, 2.25f, 1.65f, 0.44f, 0.95f, body, rx = 90f)
-                drawLocalMesh(unitCube, 0f, 0.04f, -0.10f, 1.78f, 0.20f, 3.9f, accent)
-                drawLocalMesh(unitCube, 0f, 0.48f, -0.35f, 1.56f, 0.12f, 2.5f, Color(0xFFDFC7A5), mat = MatId.WOOD)
-                drawLocalMesh(unitCube, 0f, 0.86f, 0.45f, 1.38f, 0.54f, 1.25f, Color(0xFF284664))
-                drawLocalMesh(unitCube, 0f, 1.18f, 0.35f, 1.44f, 0.08f, 1.35f, body)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitBoatHull, 0f, 0.28f, 0.15f, 2.05f, 0.72f, 4.95f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 0.86f, 0.45f, 1.38f, 0.54f, 1.36f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
                 if (highDetail) {
                     drawLocalMesh(unitCube, -0.45f, 0.96f, 1.10f, 0.32f, 0.14f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
                     drawLocalMesh(unitCube, 0.45f, 0.96f, 1.10f, 0.32f, 0.14f, 0.06f, Color(0xFFFFF3B0), mat = MatId.EMISSIVE)
                     drawLocalMesh(unitCube, 0f, 0.35f, -2.35f, 0.48f, 0.56f, 0.40f, Color(0xFF263238))
+                    if (speedRatio > 0.15f) {
+                        drawLocalMesh(unitWedge, 0f, 0.02f, -2.85f, 1.55f + speedRatio * 0.8f, 0.05f, 1.8f, Color(0xFFE0F7FA), mat = MatId.WATER)
+                    }
                 }
             }
             "SAILBOAT" -> {
-                drawLocalMesh(unitCube, 0f, 0.22f, -0.1f, 2.05f, 0.50f, 4.7f, body)
-                drawLocalMesh(unitWedge, 0f, 0.24f, 2.55f, 1.72f, 0.46f, 1.05f, body, rx = 90f)
-                drawLocalMesh(unitCube, 0f, 0.06f, 0f, 1.88f, 0.20f, 4.3f, accent)
-                drawLocalMesh(unitCube, 0f, 0.58f, 0.2f, 1.45f, 0.36f, 1.9f, Color(0xFFEAF2F8))
+                textures.bind(TexSlot.WOOD)
+                drawLocalMesh(unitBoatHull, 0f, 0.30f, 0.2f, 2.15f, 0.78f, 5.5f, body, mat = -1f)
                 drawLocalMesh(unitCylinder, 0f, 2.45f, 0.1f, 0.11f, 4.3f, 0.11f, Color(0xFF8C6D53), mat = MatId.WOOD)
-                drawLocalMesh(unitWedge, 0.04f, 2.65f, -0.85f, 0.10f, 3.0f, 1.9f, Color(0xFFFDFBF7))
-                drawLocalMesh(unitWedge, -0.04f, 2.25f, 1.15f, 0.08f, 2.3f, 1.45f, accent)
+                textures.bind(TexSlot.FABRIC)
+                drawLocalMesh(unitCurvedSail, 0.12f, 2.65f, -0.82f, 0.55f, 3.1f, 1.95f, Color(0xFFFDFBF7), ry = -8f)
+                drawLocalMesh(unitCurvedSail, -0.10f, 2.25f, 1.12f, 0.45f, 2.35f, 1.48f, accent, ry = 8f)
+                textures.bind(TexSlot.WHITE)
             }
             "YACHT" -> {
-                // Multi-deck Luxury Motor Yacht
-                drawLocalMesh(unitCube, 0f, 0.32f, -0.2f, 2.65f, 0.72f, 6.2f, body)
-                drawLocalMesh(unitWedge, 0f, 0.34f, 3.3f, 2.25f, 0.68f, 1.35f, body, rx = 90f)
-                drawLocalMesh(unitCube, 0f, 0.06f, -0.1f, 2.45f, 0.22f, 5.8f, accent)
-                drawLocalMesh(unitCube, 0f, 0.96f, 0.1f, 2.15f, 0.76f, 3.7f, Color(0xFFF4F8FB))
-                drawLocalMesh(unitCube, 0f, 1.02f, 2.0f, 1.85f, 0.46f, 0.20f, Color(0xFF1F3B5C), rx = -20f)
-                drawLocalMesh(unitCube, 0f, 1.56f, -0.35f, 1.75f, 0.44f, 2.3f, Color(0xFFECEFF1))
-                drawLocalMesh(unitCube, 0f, 1.82f, -0.35f, 1.82f, 0.08f, 2.4f, accent)
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitBoatHull, 0f, 0.42f, 0.2f, 2.75f, 1.04f, 7.2f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 1.02f, 0.1f, 2.18f, 0.82f, 3.8f, Color(0xFFF4F8FB), mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 1.60f, -0.35f, 1.76f, 0.48f, 2.35f, Color(0xFFECEFF1), mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCube, 0f, 1.84f, -0.35f, 1.82f, 0.08f, 2.4f, accent, mat = MatId.CLEARCOAT)
                 if (highDetail) {
                     drawLocalMesh(unitCylinderLow, 0f, 2.25f, -0.8f, 0.16f, 0.72f, 0.16f, Color(0xFFCFD8DC))
                     drawLocalMesh(unitSphereLow, 0f, 2.66f, -0.8f, 0.24f, 0.24f, 0.24f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
                 }
             }
             "CARGO_SHIP" -> {
-                // Ocean Freighter / Container Ship
-                drawLocalMesh(unitCube, 0f, 0.42f, -0.2f, 3.0f, 1.05f, 7.6f, body)
-                drawLocalMesh(unitWedge, 0f, 0.44f, 4.1f, 2.5f, 0.96f, 1.4f, body, rx = 90f)
-                drawLocalMesh(unitCube, 0f, 0.06f, -0.1f, 2.85f, 0.28f, 7.2f, Color(0xFFC62828))
-                // Bridge Superstructure at Stern
-                drawLocalMesh(unitCube, 0f, 1.55f, -2.5f, 2.3f, 1.45f, 1.5f, Color(0xFFF5F7FA))
-                drawLocalMesh(unitCube, 0f, 2.02f, -1.72f, 2.0f, 0.42f, 0.14f, Color(0xFF284664))
-                // Stacked Containers on Deck
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitBoatHull, 0f, 0.56f, 0.2f, 3.15f, 1.35f, 8.6f, body, mat = -1f)
+                drawLocalMesh(unitCube, 0f, 0.08f, -0.1f, 2.85f, 0.28f, 7.2f, Color(0xFFC62828), mat = MatId.CLEARCOAT)
+                drawLocalMesh(unitCube, 0f, 1.55f, -2.5f, 2.3f, 1.45f, 1.5f, Color(0xFFF5F7FA), mat = MatId.CLEARCOAT)
+                drawLocalMesh(unitCube, 0f, 2.02f, -1.72f, 2.0f, 0.42f, 0.14f, Color(0xFF284664), mat = MatId.GLASS)
                 drawLocalMesh(unitCube, -0.62f, 1.28f, 0.6f, 1.05f, 0.82f, 1.95f, accent)
                 drawLocalMesh(unitCube, 0.62f, 1.28f, 0.6f, 1.05f, 0.82f, 1.95f, Color(0xFFD84315))
                 drawLocalMesh(unitCube, 0f, 1.28f, 2.7f, 2.1f, 0.82f, 1.75f, Color(0xFF2E7D32))
             }
             "LIMO" -> {
-                // Presidential Armored Stretch Limousine with Flags
-                drawLocalMesh(unitCube, 0f, 0.44f, 0f, 1.92f, 0.56f, 5.4f, body)
-                drawLocalMesh(unitCube, 0f, 0.94f, -0.25f, 1.74f, 0.52f, 3.35f, body)
-                drawLocalMesh(unitCube, 0f, 0.96f, 1.50f, 1.62f, 0.44f, 0.22f, Color(0xFF1F3B5C), rx = -22f)
-                drawLocalMesh(unitCube, 0f, 0.94f, -0.25f, 1.78f, 0.30f, 2.40f, Color(0xFF121822))
-                drawLocalMesh(unitCube, 0f, 0.68f, 0f, 1.96f, 0.08f, 5.2f, accent)
-                // Twin Hood Presidential Flags
+                textures.bind(TexSlot.METAL_PANEL)
+                drawLocalMesh(unitCarChassis, 0f, 0.50f, 0f, 1.96f, 0.68f, 5.55f, body, mat = -1f)
+                drawLocalMesh(unitCarCabin, 0f, 0.98f, -0.25f, 1.76f, 0.58f, 3.45f, body, mat = -1f)
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitCube, 0f, 0.68f, 0f, 1.98f, 0.08f, 5.2f, accent, mat = MatId.CLEARCOAT)
                 drawLocalMesh(unitCylinderLow, -0.78f, 0.96f, 2.3f, 0.04f, 0.56f, 0.04f, accent)
                 drawLocalMesh(unitCube, -0.78f, 1.14f, 2.16f, 0.04f, 0.20f, 0.32f, Color(0xFF1565C0), mat = MatId.EMISSIVE)
                 drawLocalMesh(unitCylinderLow, 0.78f, 0.96f, 2.3f, 0.04f, 0.56f, 0.04f, accent)
@@ -2930,11 +3101,11 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 for (i in 0 until 4) {
                     val wx = if (i % 2 == 0) -0.92f else 0.92f
                     val wz = if (i < 2) 1.72f else -1.72f
-                    drawSpinningWheel3D(wx, 0.28f, wz, 0.58f, 0.22f, 0.30f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
+                    drawSpinningWheel3D(wx, 0.28f, wz, 0.58f, 0.22f, 0.32f, accent, wheelSpinDeg, if (i < 2) steerNormDeg else 0f, highDetail)
                 }
                 if (highDetail) {
-                    drawLocalMesh(unitCube, -0.66f, 0.46f, 2.72f, 0.34f, 0.16f, 0.05f, Color(0xFFFFFFFF), mat = MatId.EMISSIVE)
-                    drawLocalMesh(unitCube, 0.66f, 0.46f, 2.72f, 0.34f, 0.16f, 0.05f, Color(0xFFFFFFFF), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, -0.66f, 0.46f, 2.74f, 0.34f, 0.16f, 0.05f, Color(0xFFFFFFFF), mat = MatId.EMISSIVE)
+                    drawLocalMesh(unitCube, 0.66f, 0.46f, 2.74f, 0.34f, 0.16f, 0.05f, Color(0xFFFFFFFF), mat = MatId.EMISSIVE)
                 }
             }
             "UFO" -> {
@@ -3093,19 +3264,24 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         drawLocalMesh(unitLimb, 0f, -0.14f, 0f, 0.112f, 0.28f, 0.112f, shirtColor)
         drawLocalMesh(unitLimb, 0f, -0.265f, 0f, 0.106f, 0.032f, 0.106f, cuffColor)
         pushChild(0f, -0.28f, 0f, rx = lElbowPitch)
-        textures.bind(TexSlot.WHITE)
-        drawLocalMesh(unitLimb, 0f, -0.13f, 0f, 0.092f, 0.26f, 0.092f, if (isThief) shirtColor else skinCol)
-        if (highDetail && !isThief) {
-            drawLocalMesh(unitLimb, 0f, -0.222f, 0f, 0.088f, 0.024f, 0.088f, Color(0xFF2B2E34))
+        if (isThief) {
+            textures.bind(TexSlot.FABRIC)
+            drawLocalMesh(unitLimb, 0f, -0.13f, 0f, 0.092f, 0.26f, 0.092f, shirtColor)
+            textures.bind(TexSlot.SKIN)
+        } else {
+            textures.bind(TexSlot.SKIN)
+            drawLocalMesh(unitLimb, 0f, -0.13f, 0f, 0.092f, 0.26f, 0.092f, skinCol, mat = MatId.SKIN_ORGANIC)
+            if (highDetail) {
+                textures.bind(TexSlot.WHITE)
+                drawLocalMesh(unitLimb, 0f, -0.222f, 0f, 0.090f, 0.024f, 0.090f, Color(0xFF2B2E34))
+                textures.bind(TexSlot.SKIN)
+            }
         }
-        drawLocalMesh(unitHand, 0f, -0.290f, 0.005f, 0.076f, 0.138f, 0.056f, skinCol)
-        if (highDetail) {
-            drawLocalMesh(unitCube, 0.036f, -0.270f, 0.020f, 0.020f, 0.044f, 0.020f, skinCol, rx = 18f, rz = 24f)
-        }
+        drawLocalMesh(unitHand, 0f, -0.292f, 0.004f, 0.078f, 0.140f, 0.058f, skinCol, mat = -1f)
         pop()
         pop()
 
-        // RIGHT ARM + Sculpted Hand + Optional Tote Bag / Thief Sack
+        // RIGHT ARM + Sculpted 5-Digit Hand + Optional Tote Bag / Thief Sack
         textures.bind(TexSlot.FABRIC)
         val rShoulderPitch = if (hasCarryBag) 10f - stride * 14f else stride * 26f
         val rElbowPitch = if (hasCarryBag) 24f else if (isMoving) 18f + ((-stride).coerceAtLeast(0f)) * 22f else 12f
@@ -3114,12 +3290,15 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         drawLocalMesh(unitLimb, 0f, -0.14f, 0f, 0.112f, 0.28f, 0.112f, shirtColor)
         drawLocalMesh(unitLimb, 0f, -0.265f, 0f, 0.106f, 0.032f, 0.106f, cuffColor)
         pushChild(0f, -0.28f, 0f, rx = rElbowPitch)
-        textures.bind(TexSlot.WHITE)
-        drawLocalMesh(unitLimb, 0f, -0.13f, 0f, 0.092f, 0.26f, 0.092f, if (isThief) shirtColor else skinCol)
-        drawLocalMesh(unitHand, 0f, -0.290f, 0.005f, 0.076f, 0.138f, 0.056f, skinCol)
-        if (highDetail) {
-            drawLocalMesh(unitCube, -0.036f, -0.270f, 0.020f, 0.020f, 0.044f, 0.020f, skinCol, rx = 18f, rz = -24f)
+        if (isThief) {
+            textures.bind(TexSlot.FABRIC)
+            drawLocalMesh(unitLimb, 0f, -0.13f, 0f, 0.092f, 0.26f, 0.092f, shirtColor)
+            textures.bind(TexSlot.SKIN)
+        } else {
+            textures.bind(TexSlot.SKIN)
+            drawLocalMesh(unitLimb, 0f, -0.13f, 0f, 0.092f, 0.26f, 0.092f, skinCol, mat = MatId.SKIN_ORGANIC)
         }
+        drawLocalMesh(unitHand, 0f, -0.292f, 0.004f, 0.078f, 0.140f, 0.058f, skinCol, ry = 180f, mat = -1f)
         if (isThief && hasStolenPetCage) {
             textures.bind(TexSlot.WOOD)
             drawLocalMesh(unitCube, 0.06f, -0.42f, 0.03f, 0.24f, 0.26f, 0.22f, Color(0xFF8C654C), mat = MatId.WOOD)
@@ -3151,65 +3330,63 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         pop()
         pop()
 
-        // NECK & SCULPTED NON-SPHERICAL HEAD (Defined Jaw, Flush Eyes, Structured Hair)
-        textures.bind(TexSlot.WHITE)
+        // NECK & SCULPTED CRANIOMANDIBULAR HEAD (Socketed Eyes, Integrated Nose/Lips/Ears, Multi-Strand Hair)
+        textures.bind(TexSlot.SKIN)
         val headIdleBob = sin(time * 2.4f + phaseOffset) * 2.5f
         val blinkPhase = (time + phaseOffset * 1.7f) % 4.6f
         val eyeBlinkY = if (blinkPhase < 0.13f) 0.15f else 1f
         val irisCol = if (isThief) Color(0xFF262A32) else Color(0xFF2D4B5A)
         pushChild(0f, 0.54f, 0f, rx = headIdleBob - leanForward * 0.4f, ry = headLookOffsetDeg)
-        drawLocalMesh(unitLimb, 0f, 0.055f, 0f, 0.102f, 0.145f, 0.102f, skinCol)
-        drawLocalMesh(unitHumanHead, 0f, 0.228f, 0f, 0.252f, 0.305f, 0.252f, skinCol)
+        drawLocalMesh(unitLimb, 0f, 0.055f, 0f, 0.104f, 0.145f, 0.104f, skinCol, mat = MatId.SKIN_ORGANIC)
+        drawLocalMesh(unitHumanHead, 0f, 0.228f, 0f, 0.254f, 0.305f, 0.254f, skinCol, mat = -1f)
+        textures.bind(TexSlot.WHITE)
         if (highDetail) {
-            // Slim sculpted ears tucked closely along jawline sides
-            drawLocalMesh(unitCube, -0.116f, 0.222f, -0.012f, 0.022f, 0.062f, 0.036f, skinCol, rz = 6f)
-            drawLocalMesh(unitCube, 0.116f, 0.222f, -0.012f, 0.022f, 0.062f, 0.036f, skinCol, rz = -6f)
-
-            // Flush recessed eye planes + crisp lash line + iris + pupil + tiny catchlight
-            drawLocalMesh(unitCube, -0.048f, 0.255f, 0.119f, 0.038f, 0.006f, 0.005f, Color(0xFF261E18), rz = 4f)
-            drawLocalMesh(unitCube, 0.048f, 0.255f, 0.119f, 0.038f, 0.006f, 0.005f, Color(0xFF261E18), rz = -4f)
-            drawLocalMesh(unitCube, -0.048f, 0.244f, 0.117f, 0.035f, 0.021f * eyeBlinkY, 0.004f, Color(0xFFFDFBF7))
-            drawLocalMesh(unitCube, 0.048f, 0.244f, 0.117f, 0.035f, 0.021f * eyeBlinkY, 0.004f, Color(0xFFFDFBF7))
+            // Socket-recessed eyes + lash line + iris + pupil + tiny catchlight
+            drawLocalMesh(unitCube, -0.046f, 0.252f, 0.114f, 0.036f, 0.005f, 0.004f, Color(0xFF261E18), rz = 4f)
+            drawLocalMesh(unitCube, 0.046f, 0.252f, 0.114f, 0.036f, 0.005f, 0.004f, Color(0xFF261E18), rz = -4f)
+            drawLocalMesh(unitCube, -0.046f, 0.242f, 0.112f, 0.033f, 0.019f * eyeBlinkY, 0.004f, Color(0xFFFDFBF7))
+            drawLocalMesh(unitCube, 0.046f, 0.242f, 0.112f, 0.033f, 0.019f * eyeBlinkY, 0.004f, Color(0xFFFDFBF7))
             if (eyeBlinkY > 0.5f) {
-                drawLocalMesh(unitCylinderLow, -0.048f, 0.244f, 0.119f, 0.018f, 0.003f, 0.019f, irisCol, rx = 90f)
-                drawLocalMesh(unitCylinderLow, 0.048f, 0.244f, 0.119f, 0.018f, 0.003f, 0.019f, irisCol, rx = 90f)
-                drawLocalMesh(unitCylinderLow, -0.048f, 0.244f, 0.120f, 0.009f, 0.003f, 0.010f, Color(0xFF111317), rx = 90f)
-                drawLocalMesh(unitCylinderLow, 0.048f, 0.244f, 0.120f, 0.009f, 0.003f, 0.010f, Color(0xFF111317), rx = 90f)
-                drawLocalMesh(unitCube, -0.044f, 0.248f, 0.121f, 0.004f, 0.004f, 0.002f, Color.White)
-                drawLocalMesh(unitCube, 0.052f, 0.248f, 0.121f, 0.004f, 0.004f, 0.002f, Color.White)
+                drawLocalMesh(unitCylinderLow, -0.046f, 0.242f, 0.114f, 0.017f, 0.003f, 0.018f, irisCol, rx = 90f)
+                drawLocalMesh(unitCylinderLow, 0.046f, 0.242f, 0.114f, 0.017f, 0.003f, 0.018f, irisCol, rx = 90f)
+                drawLocalMesh(unitCylinderLow, -0.046f, 0.242f, 0.115f, 0.008f, 0.003f, 0.009f, Color(0xFF111317), rx = 90f)
+                drawLocalMesh(unitCylinderLow, 0.046f, 0.242f, 0.115f, 0.008f, 0.003f, 0.009f, Color(0xFF111317), rx = 90f)
+                drawLocalMesh(unitCube, -0.042f, 0.246f, 0.116f, 0.004f, 0.004f, 0.002f, Color.White)
+                drawLocalMesh(unitCube, 0.050f, 0.246f, 0.116f, 0.004f, 0.004f, 0.002f, Color.White)
             }
             if (hasGlasses && !isThief) {
                 val frameCol = Color(0xFF1E242B)
-                drawLocalMesh(unitCube, 0f, 0.248f, 0.126f, 0.032f, 0.007f, 0.006f, frameCol)
-                drawLocalMesh(unitCylinderLow, -0.048f, 0.244f, 0.125f, 0.050f, 0.005f, 0.032f, frameCol, rx = 90f)
-                drawLocalMesh(unitCylinderLow, 0.048f, 0.244f, 0.125f, 0.050f, 0.005f, 0.032f, frameCol, rx = 90f)
+                drawLocalMesh(unitCube, 0f, 0.246f, 0.122f, 0.030f, 0.006f, 0.005f, frameCol)
+                drawLocalMesh(unitCylinderLow, -0.046f, 0.242f, 0.121f, 0.048f, 0.005f, 0.030f, frameCol, rx = 90f)
+                drawLocalMesh(unitCylinderLow, 0.046f, 0.242f, 0.121f, 0.048f, 0.005f, 0.030f, frameCol, rx = 90f)
             }
-            // Sculpted angular eyebrows
-            drawLocalMesh(unitCube, -0.048f, 0.268f, 0.119f, 0.042f, 0.009f, 0.008f, hairColor, rz = if (isThief) -10f else 4f)
-            drawLocalMesh(unitCube, 0.048f, 0.268f, 0.119f, 0.042f, 0.009f, 0.008f, hairColor, rz = if (isThief) 10f else -4f)
+            // Sculpted angular eyebrows perched on brow ridge
+            drawLocalMesh(unitCube, -0.046f, 0.266f, 0.118f, 0.040f, 0.008f, 0.006f, hairColor, rz = if (isThief) -10f else 4f)
+            drawLocalMesh(unitCube, 0.046f, 0.266f, 0.118f, 0.040f, 0.008f, 0.006f, hairColor, rz = if (isThief) 10f else -4f)
         }
 
-        // Sculpted angular nose wedge + subtle mouth line
-        drawLocalMesh(unitWedge, 0f, 0.208f, 0.122f, 0.022f, 0.052f, 0.026f, noseCol)
+        // Integrated sculpted nose & lips on head mesh + animated speech accent / thief mask
         if (!isThief) {
             if (highDetail) {
-                drawLocalMesh(unitCube, 0f, 0.146f, 0.114f, 0.042f, 0.008f, 0.006f, Color(0xFFB86A5B))
+                val talkMod = if (headLookOffsetDeg != 0f && !isMoving) 1f + abs(sin(time * 7.2f + phaseOffset)) * 0.65f else 1f
+                drawLocalMesh(unitCube, 0f, 0.150f, 0.110f, 0.038f, 0.007f * talkMod, 0.006f, Color(0xFFB46455))
+                drawLocalMesh(unitCube, 0f, 0.095f, 0.096f, 0.14f, 0.032f, 0.04f, shirtColor)
             }
         } else {
             // Thief domino eye mask & alert beacon
-            drawLocalMesh(unitCube, 0f, 0.244f, 0.118f, 0.17f, 0.042f, 0.020f, Color(0xFF15181C))
+            drawLocalMesh(unitCube, 0f, 0.242f, 0.114f, 0.165f, 0.040f, 0.018f, Color(0xFF15181C))
             drawLocalMesh(unitCone, 0f, 0.56f + sin(time * 8f) * 0.03f, 0f, 0.10f, 0.16f, 0.10f, Color(0xFFE53935), rz = 180f, mat = MatId.EMISSIVE)
         }
 
-        // Structured Hair Cap + Layered Angular Front Fringe (zero sphere blobs!)
-        drawLocalMesh(unitHairCap, 0f, 0.242f, -0.008f, 0.264f, 0.305f, 0.268f, hairColor)
+        // Structured Multi-Strand Hair Cap + Layered Front Fringe
+        drawLocalMesh(unitHairCap, 0f, 0.242f, -0.008f, 0.264f, 0.305f, 0.268f, hairColor, mat = -1f)
         if (highDetail) {
             drawLocalMesh(unitWedge, -0.035f, 0.335f, 0.055f, 0.14f, 0.068f, 0.135f, hairColor, rx = 14f, rz = -8f)
             drawLocalMesh(unitWedge, 0.045f, 0.330f, 0.058f, 0.12f, 0.062f, 0.130f, hairColor, rx = 16f, rz = 10f)
         }
         if (isPolice) {
             // Peaked Police Visor Cap with gold shield badge + alternating red/blue beacon
-            drawLocalMesh(unitHairCap, 0f, 0.272f, 0f, 0.286f, 0.298f, 0.292f, Color(0xFF0E213D))
+            drawLocalMesh(unitHairCap, 0f, 0.272f, 0f, 0.286f, 0.298f, 0.292f, Color(0xFF0E213D), mat = -1f)
             drawLocalMesh(unitCube, 0f, 0.305f, 0.140f, 0.228f, 0.018f, 0.155f, Color(0xFF111317), rx = 10f)
             drawLocalMesh(unitCube, 0f, 0.355f, 0.132f, 0.052f, 0.058f, 0.016f, Color(0xFFFFD54F))
             val flashRed = ((time * 5.2f).toInt() % 2) == 0
@@ -3220,7 +3397,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 mat = MatId.EMISSIVE
             )
         } else if (hasCap && !isThief) {
-            drawLocalMesh(unitHairCap, 0f, 0.260f, 0f, 0.278f, 0.295f, 0.285f, Color(0xFF1E5B68))
+            drawLocalMesh(unitHairCap, 0f, 0.260f, 0f, 0.278f, 0.295f, 0.285f, Color(0xFF1E5B68), mat = -1f)
             drawLocalMesh(unitCube, 0f, 0.298f, 0.132f, 0.220f, 0.016f, 0.145f, Color(0xFF174752), rx = 8f)
         } else if (!isThief && hairStyle == 1) {
             // Sleek tapered ponytail (non-spherical)
@@ -3251,7 +3428,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         time: Float,
         phaseOffset: Float
     ) {
-        textures.bind(TexSlot.WHITE)
+        textures.bind(TexSlot.FABRIC)
         val stride = sin(time * 6.5f * walkSpeed + phaseOffset)
         val legAng = stride * 26f
         val armAng = -stride * 22f
@@ -3261,8 +3438,10 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         drawLocalMesh(unitTorso, 0f, 1.15f, 0f, 0.36f, 0.54f, 0.22f, shirtColor)
         drawLocalMesh(unitLimb, -0.23f, 1.12f, 0f, 0.10f, 0.46f, 0.10f, shirtColor, rx = armAng)
         drawLocalMesh(unitLimb, 0.23f, 1.12f, 0f, 0.10f, 0.46f, 0.10f, shirtColor, rx = -armAng)
-        drawLocalMesh(unitHumanHead, 0f, 1.58f, 0f, 0.24f, 0.28f, 0.24f, COL_CROWD_SKIN)
-        drawLocalMesh(unitHairCap, 0f, 1.60f, -0.01f, 0.25f, 0.27f, 0.25f, hairColor)
+        textures.bind(TexSlot.SKIN)
+        drawLocalMesh(unitHumanHead, 0f, 1.58f, 0f, 0.24f, 0.28f, 0.24f, COL_CROWD_SKIN, mat = -1f)
+        textures.bind(TexSlot.WHITE)
+        drawLocalMesh(unitHairCap, 0f, 1.60f, -0.01f, 0.25f, 0.27f, 0.25f, hairColor, mat = -1f)
         pop()
     }
 
@@ -3428,33 +3607,31 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
             pushRoot(bx, by, bz, yawDeg = anim.headingDeg, rollDeg = chestLiftDeg)
 
-            // Gripping legs + clawed toes wrapping neatly onto the wooden perch
+            // Sculpted gripping avian legs + 4-toe clawed talons wrapping onto perch
             if (highDetail && !bird.isFreeFlying) {
                 textures.bind(TexSlot.WHITE)
-                drawLocalMesh(unitCapsule, -s * 0.05f, -s * 0.52f, s * 0.18f, s * 0.11f, s * 0.54f, s * 0.11f, Color(0xFFD89B6B), rz = -chestLiftDeg)
-                drawLocalMesh(unitCapsule, -s * 0.05f, -s * 0.52f, -s * 0.18f, s * 0.11f, s * 0.54f, s * 0.11f, Color(0xFFD89B6B), rz = -chestLiftDeg)
-                drawLocalMesh(unitSphereLow, s * 0.04f, -s * 0.72f, s * 0.18f, s * 0.24f, s * 0.08f, s * 0.14f, Color(0xFFC88B5D), rz = -chestLiftDeg)
-                drawLocalMesh(unitSphereLow, s * 0.04f, -s * 0.72f, -s * 0.18f, s * 0.24f, s * 0.08f, s * 0.14f, Color(0xFFC88B5D), rz = -chestLiftDeg)
+                drawLocalMesh(unitBirdTalons, 0f, -s * 0.56f, s * 0.18f, s * 0.36f, s * 0.72f, s * 0.36f, Color(0xFFD89B6B), rz = -chestLiftDeg)
+                drawLocalMesh(unitBirdTalons, 0f, -s * 0.56f, -s * 0.18f, s * 0.36f, s * 0.72f, s * 0.36f, Color(0xFFD89B6B), rz = -chestLiftDeg)
             }
 
             // Sculpted Feathered Torso + Belly Breast Patch + Collar Accent
             textures.bind(TexSlot.FEATHER)
-            drawLocalMesh(unitBirdBody, 0f, 0f, 0f, s * 1.75f, s * 1.15f * breathe, s * 1.05f * breathe, morph.bodyColor)
+            drawLocalMesh(unitBirdBody, 0f, 0f, 0f, s * 1.75f, s * 1.15f * breathe, s * 1.05f * breathe, morph.bodyColor, mat = -1f)
             if (highDetail) {
-                drawLocalMesh(unitSphereLow, s * 0.16f, -s * 0.14f, 0f, s * 1.10f, s * 0.78f * breathe, s * 0.86f, morph.bellyColor)
+                drawLocalMesh(unitBirdBody, s * 0.12f, -s * 0.14f, 0f, s * 1.12f, s * 0.78f * breathe, s * 0.86f, morph.bellyColor, mat = -1f)
                 if (sp.id == "lovebird" || sp.id == "budgie" || sp.id == "gouldian" || sp.id == "sun_conure" || sp.id == "lorikeet" || sp.id == "rosella" || sp.id == "senegal_parrot") {
-                    drawLocalMesh(unitSphereLow, s * 0.42f, s * 0.20f, 0f, s * 0.64f, s * 0.34f, s * 0.64f, morph.cheekColor)
+                    drawLocalMesh(unitSphereLow, s * 0.42f, s * 0.20f, 0f, s * 0.64f, s * 0.34f, s * 0.64f, morph.cheekColor, mat = MatId.SKIN_ORGANIC)
                 }
             }
 
-            // Layered Tail Feathers (main spine + outer spread coverts)
+            // Fanned 7-Feather Tail Rectrices (main spine + outer spread coverts)
             val tailBob = sin(time * 3.2f + idx) * 6f
-            drawLocalMesh(unitTailFin, -s * 0.65f, -s * 0.06f, 0f, s * 1.05f * sp.tailLength, s * 0.36f, s * 0.44f, morph.wingColor, ry = 0f, rz = -14f + tailBob)
+            drawLocalMesh(unitTailFin, -s * 0.65f, -s * 0.06f, 0f, s * 1.05f * sp.tailLength, s * 0.36f, s * 0.44f, morph.wingColor, ry = 0f, rz = -14f + tailBob, mat = -1f)
             if (highDetail) {
-                drawLocalMesh(unitTailFin, -s * 0.62f, -s * 0.04f, s * 0.08f, s * 0.88f * sp.tailLength, s * 0.28f, s * 0.30f, morph.bellyColor, ry = 10f, rz = -12f + tailBob)
+                drawLocalMesh(unitTailFin, -s * 0.62f, -s * 0.04f, s * 0.08f, s * 0.88f * sp.tailLength, s * 0.28f, s * 0.30f, morph.bellyColor, ry = 10f, rz = -12f + tailBob, mat = -1f)
             }
 
-            // Cambered Sculpted Avian Wings (Folded, Flying, or Happy Wing Stretch!)
+            // Cambered 8-Feather Avian Wings (Folded, Flying, or Happy Wing Stretch!)
             val stretchPhase = (time + idx * 3.1f) % 11.5f
             val wingStretch = if (!bird.isFreeFlying && stretchPhase < 0.72f) sin(stretchPhase / 0.72f * 3.14159f) * 28f else 0f
             val flap = if (bird.isFreeFlying) sin(time * 20f + idx) * 44f else sin(time * 3f + idx) * 3f + wingStretch
@@ -3464,21 +3641,21 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
             // +Z Wing
             pushChild(s * 0.12f, s * 0.14f, s * 0.42f, rx = flap + (if (bird.isFreeFlying) 0f else -12f), ry = foldYaw)
-            drawLocalMesh(unitBirdWing, 0f, 0f, 0f, wingSpreadX, s * 1.05f, wingSpreadZ, morph.wingColor)
+            drawLocalMesh(unitBirdWing, 0f, 0f, 0f, wingSpreadX, s * 1.05f, wingSpreadZ, morph.wingColor, mat = -1f)
             if (highDetail) {
-                drawLocalMesh(unitBirdWing, s * 0.04f, s * 0.03f, 0f, wingSpreadX * 0.65f, s * 0.85f, wingSpreadZ * 0.72f, morph.bellyColor)
+                drawLocalMesh(unitBirdWing, s * 0.04f, s * 0.03f, 0f, wingSpreadX * 0.65f, s * 0.85f, wingSpreadZ * 0.72f, morph.bellyColor, mat = -1f)
             }
             pop()
 
             // -Z Wing (180 deg rx roll preserves CCW triangle winding with determinant +1)
             pushChild(s * 0.12f, s * 0.14f, -s * 0.42f, rx = 180f - flap + (if (bird.isFreeFlying) 0f else 12f), ry = -foldYaw)
-            drawLocalMesh(unitBirdWing, 0f, 0f, 0f, wingSpreadX, s * 1.05f, wingSpreadZ, morph.wingColor)
+            drawLocalMesh(unitBirdWing, 0f, 0f, 0f, wingSpreadX, s * 1.05f, wingSpreadZ, morph.wingColor, mat = -1f)
             if (highDetail) {
-                drawLocalMesh(unitBirdWing, s * 0.04f, s * 0.03f, 0f, wingSpreadX * 0.65f, s * 0.85f, wingSpreadZ * 0.72f, morph.bellyColor)
+                drawLocalMesh(unitBirdWing, s * 0.04f, s * 0.03f, 0f, wingSpreadX * 0.65f, s * 0.85f, wingSpreadZ * 0.72f, morph.bellyColor, mat = -1f)
             }
             pop()
 
-            // Articulated Bird Head (Neck Bridge + Blinking + Pecking + Eye Catchlights + Two-Part Beak + Toucan Bill + Fanned Crest)
+            // Articulated Sculpted Bird Head (Neck-Skull Profile + Blinking + Pecking + Catchlights + Two-Part Beak + Toucan Bill + Fanned Crest)
             val headLookY = if (!bird.isFreeFlying) sin(time * 2.1f + idx * 2.3f) * 24f else 0f
             val headTiltX = if (!bird.isFreeFlying) sin(time * 1.4f + idx) * 8f else 0f
             val peckPhase = (time + idx * 1.9f) % 6.2f
@@ -3487,49 +3664,45 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             } else 0f
             val birdBlink = if (((time + idx * 1.3f) % 3.8f) < 0.11f) 0.2f else 1f
             pushChild(s * 0.56f, s * 0.44f, 0f, rx = headTiltX, ry = headLookY, rz = -chestLiftDeg * 0.65f - peckDip)
-            if (highDetail) {
-                drawLocalMesh(unitSphereLow, -s * 0.16f, -s * 0.20f, 0f, s * 0.62f, s * 0.62f, s * 0.60f, morph.bodyColor)
-            }
-            drawLocalMesh(unitSphereLow, 0f, 0f, 0f, s * 0.84f, s * 0.82f, s * 0.78f, morph.bodyColor)
+            drawLocalMesh(unitBirdHead, 0f, 0f, 0f, s * 0.94f, s * 0.88f, s * 0.82f, morph.bodyColor, mat = -1f)
             textures.bind(TexSlot.WHITE)
             if (highDetail) {
-                drawLocalMesh(unitSphereLow, s * 0.08f, -s * 0.08f, s * 0.34f, s * 0.22f, s * 0.18f, s * 0.08f, morph.cheekColor)
-                drawLocalMesh(unitSphereLow, s * 0.08f, -s * 0.08f, -s * 0.34f, s * 0.22f, s * 0.18f, s * 0.08f, morph.cheekColor)
-                drawLocalMesh(unitSphereLow, s * 0.18f, s * 0.10f, s * 0.32f, s * 0.18f, s * 0.18f * birdBlink, s * 0.10f, Color.White)
-                drawLocalMesh(unitSphereLow, s * 0.18f, s * 0.10f, -s * 0.32f, s * 0.18f, s * 0.18f * birdBlink, s * 0.10f, Color.White)
+                drawLocalMesh(unitSphereLow, s * 0.04f, -s * 0.08f, s * 0.28f, s * 0.20f, s * 0.17f, s * 0.07f, morph.cheekColor)
+                drawLocalMesh(unitSphereLow, s * 0.04f, -s * 0.08f, -s * 0.28f, s * 0.20f, s * 0.17f, s * 0.07f, morph.cheekColor)
+                drawLocalMesh(unitSphereLow, s * 0.15f, s * 0.09f, s * 0.265f, s * 0.17f, s * 0.17f * birdBlink, s * 0.09f, Color.White)
+                drawLocalMesh(unitSphereLow, s * 0.15f, s * 0.09f, -s * 0.265f, s * 0.17f, s * 0.17f * birdBlink, s * 0.09f, Color.White)
                 if (birdBlink > 0.5f) {
-                    drawLocalMesh(unitSphereLow, s * 0.20f, s * 0.10f, s * 0.36f, s * 0.11f, s * 0.11f, s * 0.09f, Color(0xFF111317))
-                    drawLocalMesh(unitSphereLow, s * 0.20f, s * 0.10f, -s * 0.36f, s * 0.11f, s * 0.11f, s * 0.09f, Color(0xFF111317))
-                    drawLocalMesh(unitSphereLow, s * 0.23f, s * 0.13f, s * 0.39f, s * 0.045f, s * 0.045f, s * 0.04f, Color.White)
-                    drawLocalMesh(unitSphereLow, s * 0.23f, s * 0.13f, -s * 0.39f, s * 0.045f, s * 0.045f, s * 0.04f, Color.White)
+                    drawLocalMesh(unitSphereLow, s * 0.17f, s * 0.09f, s * 0.295f, s * 0.105f, s * 0.105f, s * 0.08f, Color(0xFF111317))
+                    drawLocalMesh(unitSphereLow, s * 0.17f, s * 0.09f, -s * 0.295f, s * 0.105f, s * 0.105f, s * 0.08f, Color(0xFF111317))
+                    drawLocalMesh(unitSphereLow, s * 0.20f, s * 0.12f, s * 0.320f, s * 0.042f, s * 0.042f, s * 0.036f, Color.White)
+                    drawLocalMesh(unitSphereLow, s * 0.20f, s * 0.12f, -s * 0.320f, s * 0.042f, s * 0.042f, s * 0.036f, Color.White)
                 }
             }
             val isHookbill = sp.canTalk || sp.id == "lovebird" || sp.id == "rosella" || sp.id == "caique" || sp.id == "bourke_parakeet" || sp.id == "kakariki" || sp.id == "peach_conure" || sp.id == "indian_ringneck"
             if (sp.id == "toucan") {
-                drawLocalMesh(unitCapsule, s * 0.88f, -s * 0.02f, 0f, s * 0.36f, s * 1.05f, s * 0.32f, Color(0xFFFF8F00), rz = -94f)
-                drawLocalMesh(unitCone, s * 1.42f, -s * 0.04f, 0f, s * 0.24f, s * 0.30f, s * 0.24f, Color(0xFF18181B), rz = -95f)
+                drawLocalMesh(unitToucanBill, s * 0.50f, s * 0.02f, 0f, s * 0.88f, s * 0.68f, s * 0.68f, Color(0xFFFF8F00), mat = -1f)
             } else if (sp.id == "kookaburra" || sp.id == "bee_eater" || sp.id == "european_roller") {
-                drawLocalMesh(unitCone, s * 0.62f, -s * 0.02f, 0f, s * 0.24f, s * 0.68f, s * 0.22f, Color(0xFF3E2723), rz = -90f)
+                drawLocalMesh(unitCone, s * 0.60f, -s * 0.02f, 0f, s * 0.24f, s * 0.68f, s * 0.22f, Color(0xFF3E2723), rz = -90f)
             } else if (isHookbill) {
                 if (highDetail) {
                     val cereColor = if (bird.sex.name == "MALE") Color(0xFF3E8EDE) else Color(0xFFE7A1B0)
-                    drawLocalMesh(unitSphereLow, s * 0.36f, s * 0.05f, 0f, s * 0.18f, s * 0.14f, s * 0.20f, cereColor)
+                    drawLocalMesh(unitSphereLow, s * 0.34f, s * 0.05f, 0f, s * 0.17f, s * 0.13f, s * 0.19f, cereColor)
                 }
                 val beakCol = if (sp.id == "hyacinth_macaw" || sp.id == "african_grey") Color(0xFF262A30) else if (sp.id == "indian_ringneck") Color(0xFFE11D48) else Color(0xFFF5A623)
-                drawLocalMesh(unitHookBeak, s * 0.42f, -s * 0.02f, 0f, s * 0.42f, s * 0.38f, s * 0.28f, beakCol)
+                drawLocalMesh(unitHookBeak, s * 0.40f, -s * 0.02f, 0f, s * 0.42f, s * 0.38f, s * 0.28f, beakCol)
                 if (highDetail) {
-                    drawLocalMesh(unitCone, s * 0.39f, -s * 0.14f, 0f, s * 0.18f, s * 0.20f, s * 0.18f, Color(0xFFD68910), rz = -55f)
+                    drawLocalMesh(unitCone, s * 0.37f, -s * 0.14f, 0f, s * 0.18f, s * 0.20f, s * 0.18f, Color(0xFFD68910), rz = -55f)
                 }
             } else {
-                drawLocalMesh(unitCone, s * 0.48f, -s * 0.02f, 0f, s * 0.22f, s * 0.34f, s * 0.22f, Color(0xFFFF9800), rz = -90f)
+                drawLocalMesh(unitCone, s * 0.46f, -s * 0.02f, 0f, s * 0.22f, s * 0.34f, s * 0.22f, Color(0xFFFF9800), rz = -90f)
             }
             if (sp.hasCrest) {
                 val crestRaise = 18f + sin(time * 2.8f + idx) * 8f + wingStretch * 0.4f
                 val crestScale = if (sp.id == "umbrella_cockatoo") 1.35f else 1f
-                drawLocalMesh(unitCone, -s * 0.04f, s * 0.50f, 0f, s * 0.09f * crestScale, s * 0.56f * crestScale, s * 0.07f * crestScale, morph.crestColor, rz = crestRaise + 12f)
+                drawLocalMesh(unitCone, -s * 0.04f, s * 0.48f, 0f, s * 0.09f * crestScale, s * 0.56f * crestScale, s * 0.07f * crestScale, morph.crestColor, rz = crestRaise + 12f)
                 if (highDetail) {
-                    drawLocalMesh(unitCone, -s * 0.10f, s * 0.48f, 0f, s * 0.08f * crestScale, s * 0.48f * crestScale, s * 0.06f * crestScale, morph.crestColor, rz = crestRaise + 26f)
-                    drawLocalMesh(unitCone, -s * 0.16f, s * 0.44f, 0f, s * 0.07f * crestScale, s * 0.38f * crestScale, s * 0.06f * crestScale, morph.crestColor, rz = crestRaise + 40f)
+                    drawLocalMesh(unitCone, -s * 0.10f, s * 0.46f, 0f, s * 0.08f * crestScale, s * 0.48f * crestScale, s * 0.06f * crestScale, morph.crestColor, rz = crestRaise + 26f)
+                    drawLocalMesh(unitCone, -s * 0.16f, s * 0.42f, 0f, s * 0.07f * crestScale, s * 0.38f * crestScale, s * 0.06f * crestScale, morph.crestColor, rz = crestRaise + 40f)
                 }
             }
             pop() // head
@@ -3668,39 +3841,37 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 textures.bind(TexSlot.WHITE)
                 if (isSnail) {
                     val shellCol = if (sp.id == "mystery_snail") Color(0xFFFACC15) else Color(0xFFC88A3E)
-                    val whorlCol = if (sp.id == "mystery_snail") Color(0xFFD97706) else Color(0xFF4A3422)
-                    drawLocalMesh(unitCapsule, 0f, -s * 0.14f, 0f, s * 1.25f, s * 0.44f, s * 0.65f, Color(0xFFE7D3B4), rz = 90f)
-                    drawLocalMesh(unitSphereLow, -s * 0.06f, s * 0.16f, 0f, s * 0.95f, s * 0.85f, s * 0.88f, shellCol)
+                    drawLocalMesh(unitFishBody, 0f, -s * 0.14f, 0f, s * 1.45f, s * 0.40f, s * 0.65f, Color(0xFFE7D3B4), mat = MatId.SKIN_ORGANIC)
+                    drawLocalMesh(unitSnailShell, -s * 0.06f, s * 0.12f, 0f, s * 1.45f, s * 1.40f, s * 1.45f, shellCol, mat = -1f)
                     if (highDetail) {
-                        drawLocalMesh(unitSphereLow, -s * 0.18f, s * 0.26f, s * 0.18f, s * 0.50f, s * 0.45f, s * 0.52f, whorlCol)
                         drawLocalMesh(unitCapsule, s * 0.55f, s * 0.06f, s * 0.14f, s * 0.06f, s * 0.34f, s * 0.06f, Color(0xFFE7D3B4), rz = -42f)
                         drawLocalMesh(unitCapsule, s * 0.55f, s * 0.06f, -s * 0.14f, s * 0.06f, s * 0.34f, s * 0.06f, Color(0xFFE7D3B4), rz = -42f)
                     }
                 } else if (sp.id == "blue_crayfish") {
                     val crayCol = Color(0xFF1D6CE0)
                     val clawCol = Color(0xFF3B82F6)
-                    drawLocalMesh(unitCapsule, s * 0.18f, s * 0.12f, 0f, s * 0.62f, s * 1.10f, s * 0.60f, crayCol, rz = 85f)
-                    drawLocalMesh(unitCapsule, -s * 0.26f, s * 0.08f, 0f, s * 0.46f, s * 0.82f, s * 0.48f, crayCol, rz = 104f)
-                    drawLocalMesh(unitTailFin, -s * 0.68f, -s * 0.05f, 0f, s * 0.55f, s * 0.22f, s * 0.52f, clawCol, rx = 90f)
-                    drawLocalMesh(unitCapsule, s * 0.70f, s * 0.12f, s * 0.34f, s * 0.22f, s * 0.58f, s * 0.22f, clawCol, rz = -72f, ry = 18f)
-                    drawLocalMesh(unitCapsule, s * 0.70f, s * 0.12f, -s * 0.34f, s * 0.22f, s * 0.58f, s * 0.22f, clawCol, rz = -72f, ry = -18f)
+                    textures.bind(TexSlot.SCALES)
+                    drawLocalMesh(unitShrimpBody, 0f, s * 0.08f, 0f, s * 1.65f, s * 1.28f, s * 1.45f, crayCol, mat = -1f)
+                    textures.bind(TexSlot.WHITE)
+                    drawLocalMesh(unitTailFin, -s * 0.78f, -s * 0.06f, 0f, s * 0.55f, s * 0.22f, s * 0.52f, clawCol, rx = 90f, mat = -1f)
+                    drawLocalMesh(unitCapsule, s * 0.78f, s * 0.12f, s * 0.34f, s * 0.22f, s * 0.58f, s * 0.22f, clawCol, rz = -72f, ry = 18f)
+                    drawLocalMesh(unitCapsule, s * 0.78f, s * 0.12f, -s * 0.34f, s * 0.22f, s * 0.58f, s * 0.22f, clawCol, rz = -72f, ry = -18f)
                 } else {
                     val shrimpCol = when (sp.id) {
                         "cherry_shrimp" -> Color(0xFFE63946)
                         "redtail_shrimp" -> Color(0xFFDC2626)
                         else -> Color(0xFFC7D3CE)
                     }
-                    val stripeCol = if (sp.id == "redtail_shrimp") Color(0xFFFDFBF7) else shrimpCol
-                    drawLocalMesh(unitCapsule, s * 0.22f, s * 0.06f, 0f, s * 0.48f, s * 0.85f, s * 0.42f, shrimpCol, rz = 78f)
-                    drawLocalMesh(unitCapsule, -s * 0.14f, s * 0.10f, 0f, s * 0.42f, s * 0.72f, s * 0.38f, stripeCol, rz = 102f)
+                    textures.bind(TexSlot.SCALES)
+                    drawLocalMesh(unitShrimpBody, 0f, s * 0.08f, 0f, s * 1.48f, s * 1.15f, s * 1.15f, shrimpCol, mat = -1f)
+                    textures.bind(TexSlot.WHITE)
                     if (highDetail) {
-                        drawLocalMesh(unitCapsule, -s * 0.44f, 0f, 0f, s * 0.32f, s * 0.55f, s * 0.30f, shrimpCol, rz = 122f)
-                        drawLocalMesh(unitCapsule, s * 0.62f, s * 0.16f, s * 0.14f, s * 0.04f, s * 0.72f, s * 0.04f, shrimpCol, rz = -62f, ry = 18f)
-                        drawLocalMesh(unitCapsule, s * 0.62f, s * 0.16f, -s * 0.14f, s * 0.04f, s * 0.72f, s * 0.04f, shrimpCol, rz = -62f, ry = -18f)
-                        drawLocalMesh(unitSphereLow, s * 0.44f, s * 0.15f, s * 0.14f, s * 0.09f, s * 0.09f, s * 0.09f, Color.Black)
-                        drawLocalMesh(unitSphereLow, s * 0.44f, s * 0.15f, -s * 0.14f, s * 0.09f, s * 0.09f, s * 0.09f, Color.Black)
+                        drawLocalMesh(unitCapsule, s * 0.68f, s * 0.16f, s * 0.12f, s * 0.04f, s * 0.72f, s * 0.04f, shrimpCol, rz = -62f, ry = 18f)
+                        drawLocalMesh(unitCapsule, s * 0.68f, s * 0.16f, -s * 0.12f, s * 0.04f, s * 0.72f, s * 0.04f, shrimpCol, rz = -62f, ry = -18f)
+                        drawLocalMesh(unitSphereLow, s * 0.52f, s * 0.14f, s * 0.12f, s * 0.09f, s * 0.09f, s * 0.09f, Color.Black)
+                        drawLocalMesh(unitSphereLow, s * 0.52f, s * 0.14f, -s * 0.12f, s * 0.09f, s * 0.09f, s * 0.09f, Color.Black)
                     }
-                    drawLocalMesh(unitTailFin, -s * 0.64f, -s * 0.12f, 0f, s * 0.42f, s * 0.26f, s * 0.36f, shrimpCol, rx = 90f)
+                    drawLocalMesh(unitTailFin, -s * 0.70f, -s * 0.10f, 0f, s * 0.42f, s * 0.26f, s * 0.36f, shrimpCol, rx = 90f, mat = -1f)
                 }
                 pop()
                 continue
@@ -3711,15 +3882,13 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 val seaCol = if (variant.id == "natural") Color(0xFFF59E0B) else variant.primaryColor
                 val dorsalFlutter = sin(time * 18f + idx) * 28f
                 pushRoot(fx, fy, fz, yawDeg = anim.headingDeg, rollDeg = sin(time * 1.9f + idx) * 6f)
+                textures.bind(TexSlot.SCALES)
+                drawLocalMesh(unitSeahorseMesh, 0f, 0f, 0f, s * 1.42f, s * 1.42f, s * 1.42f, seaCol, mat = -1f)
                 textures.bind(TexSlot.WHITE)
-                drawLocalMesh(unitCapsule, 0f, s * 0.14f, 0f, s * 0.48f, s * 1.15f, s * 0.44f, seaCol, rz = 12f)
-                drawLocalMesh(unitSphereLow, s * 0.12f, s * 0.66f, 0f, s * 0.46f, s * 0.44f, s * 0.40f, seaCol)
-                drawLocalMesh(unitCapsule, s * 0.36f, s * 0.64f, 0f, s * 0.12f, s * 0.38f, s * 0.12f, variant.secondaryColor, rz = -86f)
-                drawLocalMesh(unitCapsule, -s * 0.12f, -s * 0.38f, 0f, s * 0.24f, s * 0.66f, s * 0.24f, seaCol, rz = -32f)
-                drawLocalMesh(unitTailFin, -s * 0.24f, s * 0.18f, 0f, s * 0.32f, s * 0.42f, s * 0.06f, variant.finColor, ry = dorsalFlutter)
+                drawLocalMesh(unitSweptFin, -s * 0.16f, s * 0.12f, 0f, s * 0.34f, s * 0.42f, s * 0.08f, variant.finColor, ry = dorsalFlutter, rz = 90f, mat = -1f)
                 if (highDetail) {
-                    drawLocalMesh(unitSphereLow, s * 0.18f, s * 0.72f, s * 0.18f, s * 0.10f, s * 0.10f, s * 0.08f, Color.Black)
-                    drawLocalMesh(unitSphereLow, s * 0.18f, s * 0.72f, -s * 0.18f, s * 0.10f, s * 0.10f, s * 0.08f, Color.Black)
+                    drawLocalMesh(unitSphereLow, s * 0.18f, s * 0.76f, s * 0.18f, s * 0.10f, s * 0.10f, s * 0.08f, Color.Black)
+                    drawLocalMesh(unitSphereLow, s * 0.18f, s * 0.76f, -s * 0.18f, s * 0.10f, s * 0.10f, s * 0.08f, Color.Black)
                 }
                 pop()
                 continue
@@ -3731,9 +3900,10 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 val axoBody = if (variant.id == "natural") Color(0xFFFBCFE8) else variant.primaryColor
                 val gillCol = Color(0xFFEC4899)
                 pushRoot(fx, fy, fz, yawDeg = anim.headingDeg)
+                textures.bind(TexSlot.SKIN)
+                drawLocalMesh(unitFishBody, 0f, 0f, 0f, s * 1.95f, s * 0.68f, s * 0.80f, axoBody, mat = MatId.SKIN_ORGANIC)
+                drawLocalMesh(unitSphereLow, s * 0.68f, s * 0.04f, 0f, s * 0.74f, s * 0.56f, s * 0.84f, axoBody, mat = MatId.SKIN_ORGANIC)
                 textures.bind(TexSlot.WHITE)
-                drawLocalMesh(unitCapsule, 0f, 0f, 0f, s * 0.72f, s * 1.95f, s * 0.76f, axoBody, rz = 90f)
-                drawLocalMesh(unitSphereLow, s * 0.68f, s * 0.06f, 0f, s * 0.72f, s * 0.56f, s * 0.84f, axoBody)
                 for (side in SIGN_PAIR) {
                     drawLocalMesh(unitCapsule, s * 0.52f, s * 0.16f, side * s * 0.48f, s * 0.09f, s * 0.42f, s * 0.09f, gillCol, rx = side * 42f, rz = -22f)
                     if (highDetail) {
@@ -3744,7 +3914,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                         drawLocalMesh(unitSphereLow, s * 0.86f, s * 0.12f, side * s * 0.28f, s * 0.10f, s * 0.10f, s * 0.08f, Color.Black)
                     }
                 }
-                drawLocalMesh(unitFlowingFin, -s * 0.92f, 0f, 0f, s * 1.25f, s * 0.62f, s * 0.14f, axoBody, ry = wagDeg)
+                drawLocalMesh(unitFlowingFin, -s * 0.92f, 0f, 0f, s * 1.25f, s * 0.62f, s * 0.14f, axoBody, ry = wagDeg, mat = -1f)
                 pop()
                 continue
             }
@@ -3764,16 +3934,18 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 "arowana" -> 2.45f
                 else -> 1.85f
             }
+            val isDiscusShape = sp.id == "angelfish" || sp.id == "discus" || sp.id == "flowerhorn"
+            val fishBodyMesh = if (isDiscusShape) unitDiscusBody else unitFishBody
             val wagDeg = sin(time * 10.5f + idx) * 26f
             val pectoralFlutter = sin(time * 8f + idx) * 22f
-            val fishMat = if (variant.hasMetallicGlow || sp.id == "arowana" || sp.id == "glass_catfish") MatId.TILE else MatId.STANDARD
+            val fishMat = if (variant.hasMetallicGlow || sp.id == "arowana" || sp.id == "glass_catfish") MatId.CLEARCOAT else MatId.SKIN_ORGANIC
 
             pushRoot(fx, fy, fz, yawDeg = anim.headingDeg, rollDeg = sin(time * 2.2f + idx) * 5f)
 
-            // Fusiform Scales Body + Iridescent Material
+            // Anatomically Sculpted Fish Body (Fusiform or Compressed Discus) + Iridescent Material
             textures.bind(TexSlot.SCALES)
             drawLocalMesh(
-                unitFishBody, 0f, 0f, 0f,
+                fishBodyMesh, 0f, 0f, 0f,
                 s * bodyLength, s * bodyTallness, s * 0.72f * puffMul,
                 if (sp.id == "glass_catfish") Color(0xFFD9F3F8) else variant.primaryColor,
                 ry = sin(time * 10.5f + idx - 0.6f) * 4f,
@@ -3806,22 +3978,22 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 }
             }
 
-            // Dorsal, Anal & Flowing Caudal Veil Fins
+            // Swept Dorsal, Anal & 12-Ray Pleated Flowing Caudal Veil Fins
             if (sp.finFlow >= 1.25f) {
-                drawLocalMesh(unitFlowingFin, -s * 0.06f, s * bodyTallness * 0.44f, 0f, s * 0.85f * sp.finFlow, s * 0.62f * sp.finFlow, s * 0.16f, variant.secondaryColor, rz = -22f)
+                drawLocalMesh(unitFlowingFin, -s * 0.06f, s * bodyTallness * 0.44f, 0f, s * 0.85f * sp.finFlow, s * 0.62f * sp.finFlow, s * 0.16f, variant.secondaryColor, rz = -22f, mat = -1f)
             } else {
-                drawLocalMesh(unitWedge, -s * 0.10f, s * bodyTallness * 0.44f, 0f, s * 0.68f, s * 0.44f * sp.finFlow, s * 0.08f, variant.secondaryColor)
+                drawLocalMesh(unitSweptFin, -s * 0.10f, s * bodyTallness * 0.36f, 0f, s * 0.68f, s * 0.48f * sp.finFlow, s * 0.16f, variant.secondaryColor, mat = -1f)
             }
             if (highDetail) {
-                drawLocalMesh(unitWedge, -s * 0.14f, -s * bodyTallness * 0.36f, 0f, s * 0.42f, s * 0.28f * sp.finFlow, s * 0.06f, variant.finColor, rx = 180f)
-                drawLocalMesh(unitTailFin, s * 0.16f, -s * 0.06f, s * 0.24f, s * 0.38f, s * 0.26f, s * 0.04f, variant.finColor, ry = -45f + pectoralFlutter)
-                drawLocalMesh(unitTailFin, s * 0.16f, -s * 0.06f, -s * 0.24f, s * 0.38f, s * 0.26f, s * 0.04f, variant.finColor, ry = 45f - pectoralFlutter)
+                drawLocalMesh(unitSweptFin, -s * 0.14f, -s * bodyTallness * 0.32f, 0f, s * 0.46f, s * 0.32f * sp.finFlow, s * 0.12f, variant.finColor, rx = 180f, mat = -1f)
+                drawLocalMesh(unitTailFin, s * 0.16f, -s * 0.06f, s * 0.24f, s * 0.38f, s * 0.26f, s * 0.04f, variant.finColor, ry = -45f + pectoralFlutter, mat = -1f)
+                drawLocalMesh(unitTailFin, s * 0.16f, -s * 0.06f, -s * 0.24f, s * 0.38f, s * 0.26f, s * 0.04f, variant.finColor, ry = 45f - pectoralFlutter, mat = -1f)
             }
 
             if (sp.finFlow >= 1.15f) {
-                drawLocalMesh(unitFlowingFin, -s * bodyLength * 0.44f, 0f, 0f, s * 1.12f * sp.finFlow, s * 1.08f * sp.finFlow, s * 0.18f, variant.finColor, ry = wagDeg)
+                drawLocalMesh(unitFlowingFin, -s * bodyLength * 0.44f, 0f, 0f, s * 1.12f * sp.finFlow, s * 1.08f * sp.finFlow, s * 0.18f, variant.finColor, ry = wagDeg, mat = -1f)
             } else {
-                drawLocalMesh(unitTailFin, -s * bodyLength * 0.46f, 0f, 0f, s * 0.92f * sp.finFlow, s * 0.96f * sp.finFlow, s * 0.08f, variant.finColor, ry = wagDeg)
+                drawLocalMesh(unitTailFin, -s * bodyLength * 0.46f, 0f, 0f, s * 0.92f * sp.finFlow, s * 0.96f * sp.finFlow, s * 0.08f, variant.finColor, ry = wagDeg, mat = -1f)
             }
 
             // Species Head Traits + Gill Rim + Eye Catchlights
@@ -4109,42 +4281,42 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             val bz = 19.5f
             val rockZ = sin(time * 1.4f) * 3.5f * waveAmpMul
             val bobY = -0.18f + sin(time * 2.1f) * 0.05f * waveAmpMul
+            textures.bind(TexSlot.METAL_PANEL)
+            drawPrimitive(unitBoatHull, bx, bobY + 0.08f, bz, 2.45f, 0.92f, 4.95f, Color(0xFFF2ECE1), rotZ = rockZ, mat = -1f)
             textures.bind(TexSlot.WOOD)
-            drawPrimitive(unitCube, bx, bobY, bz, 2.2f, 0.48f, 4.4f, Color(0xFFF2ECE1), rotZ = rockZ, mat = MatId.WOOD)
             drawPrimitive(unitCylinder, bx, bobY + 1.35f, bz - 0.6f, 0.10f, 2.2f, 0.10f, Color(0xFF8C6D53), rotZ = rockZ, mat = MatId.WOOD)
             textures.bind(TexSlot.WHITE)
-            drawPrimitive(unitCube, bx, bobY - 0.14f, bz, 2.0f, 0.22f, 4.1f, Color(0xFF126872), rotZ = rockZ)
-            drawPrimitive(unitWedge, bx, bobY + 0.12f, bz + 2.4f, 1.6f, 0.42f, 0.8f, Color(0xFFF2ECE1), rotX = 90f, rotZ = rockZ)
-            drawPrimitive(unitCube, bx, bobY + 0.58f, bz + 0.4f, 1.4f, 0.78f, 1.5f, Color(0xFFE07A5F), rotZ = rockZ)
+            drawPrimitive(unitCube, bx, bobY + 0.58f, bz + 0.35f, 1.35f, 0.78f, 1.45f, Color(0xFFE07A5F), rotZ = rockZ, mat = MatId.CLEARCOAT)
             drawPrimitive(
                 unitCube,
                 bx,
                 bobY + 0.65f,
-                bz + 1.16f,
+                bz + 1.09f,
                 0.85f,
                 0.32f,
                 0.04f,
                 if (isNight || isSunset) Color(0xFFFFECA6) else Color(0xFF9AD9E6),
                 rotZ = rockZ,
-                mat = if (isNight || isSunset) MatId.EMISSIVE else MatId.STANDARD
+                mat = if (isNight || isSunset) MatId.EMISSIVE else MatId.GLASS
             )
         }
 
-        // Harbor Sailboat at (21.5, 24.0) with triangular sails & masthead pennant
+        // Harbor Sailboat at (21.5, 24.0) with sculpted hull, wind-curved sails & masthead pennant
         if (isVisible(21.5f, 24.0f, 5.2f, camX, camZ, lookX, lookZ, 50f * drawScale)) {
             val sx = 21.5f
             val sz = 24.0f
             val rock = sin(time * 1.15f + 1.2f) * 3.8f * waveAmpMul
             val bob = -0.14f + sin(time * 1.8f + 0.7f) * 0.06f * waveAmpMul
             textures.bind(TexSlot.WOOD)
-            drawPrimitive(unitCube, sx, bob, sz, 1.75f, 0.44f, 4.2f, Color(0xFFFAF6EE), rotZ = rock, mat = MatId.WOOD)
+            drawPrimitive(unitBoatHull, sx, bob + 0.10f, sz, 2.05f, 0.82f, 4.85f, Color(0xFFFAF6EE), rotZ = rock, mat = -1f)
             drawPrimitive(unitCylinder, sx, bob + 2.15f, sz, 0.09f, 4.1f, 0.09f, Color(0xFF7D5D43), rotZ = rock, mat = MatId.WOOD)
             drawPrimitive(unitCylinder, sx, bob + 0.92f, sz - 0.85f, 0.06f, 1.9f, 0.06f, Color(0xFF7D5D43), rotX = 90f, rotZ = rock, mat = MatId.WOOD)
             textures.bind(TexSlot.WHITE)
-            drawPrimitive(unitCube, sx, bob - 0.14f, sz, 1.55f, 0.20f, 3.9f, Color(0xFF1F6E7A), rotZ = rock)
-            drawPrimitive(unitCube, sx, bob + 0.34f, sz + 0.45f, 1.15f, 0.40f, 1.45f, Color(0xFFE8EEF2), rotZ = rock)
-            drawPrimitive(unitWedge, sx + 0.05f, bob + 2.35f, sz - 0.88f, 0.08f, 2.75f, 1.75f, Color(0xFFFDFBF7), rotZ = rock)
-            drawPrimitive(unitWedge, sx - 0.04f, bob + 2.05f, sz + 0.95f, 0.07f, 2.15f, 1.35f, Color(0xFF28B5C4), rotZ = rock)
+            drawPrimitive(unitCarCabin, sx, bob + 0.44f, sz + 0.42f, 1.22f, 0.42f, 1.38f, Color(0xFFE8EEF2), rotZ = rock, mat = -1f)
+            textures.bind(TexSlot.FABRIC)
+            drawPrimitive(unitCurvedSail, sx + 0.10f, bob + 2.38f, sz - 0.88f, 0.48f, 2.80f, 1.75f, Color(0xFFFDFBF7), rotY = -7f, rotZ = rock)
+            drawPrimitive(unitCurvedSail, sx - 0.08f, bob + 2.05f, sz + 0.92f, 0.38f, 2.15f, 1.38f, Color(0xFF28B5C4), rotY = 7f, rotZ = rock)
+            textures.bind(TexSlot.WHITE)
             drawPrimitive(unitWedge, sx, bob + 4.18f, sz - 0.25f, 0.04f, 0.18f, 0.42f, Color(0xFFE53935), rotZ = rock, mat = MatId.EMISSIVE)
         }
 
@@ -4181,16 +4353,16 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 val flap = sin(time * 5.2f + g * 1.6f) * 24f
                 pushRoot(gx, gy, gz, yawDeg = gYaw, rollDeg = 8f)
                 textures.bind(TexSlot.FEATHER)
-                drawLocalMesh(unitBirdBody, 0f, 0f, 0f, 0.42f, 0.16f, 0.16f, Color(0xFFF6F9FC))
-                drawLocalMesh(unitTailFin, -0.22f, 0f, 0f, 0.22f, 0.06f, 0.14f, Color(0xFFDCE4EC))
+                drawLocalMesh(unitBirdBody, 0f, 0f, 0f, 0.42f, 0.16f, 0.16f, Color(0xFFF6F9FC), mat = -1f)
+                drawLocalMesh(unitTailFin, -0.22f, 0f, 0f, 0.22f, 0.06f, 0.14f, Color(0xFFDCE4EC), mat = -1f)
                 pushChild(0.04f, 0.03f, 0.08f, rx = flap, ry = -12f)
-                drawLocalMesh(unitBirdWing, 0f, 0f, 0f, 0.22f, 0.14f, 0.54f, Color(0xFFB0BEC5))
+                drawLocalMesh(unitBirdWing, 0f, 0f, 0f, 0.22f, 0.14f, 0.54f, Color(0xFFB0BEC5), mat = -1f)
                 pop()
                 pushChild(0.04f, 0.03f, -0.08f, rx = 180f - flap, ry = 12f)
-                drawLocalMesh(unitBirdWing, 0f, 0f, 0f, 0.22f, 0.14f, 0.54f, Color(0xFFB0BEC5))
+                drawLocalMesh(unitBirdWing, 0f, 0f, 0f, 0.22f, 0.14f, 0.54f, Color(0xFFB0BEC5), mat = -1f)
                 pop()
+                drawLocalMesh(unitBirdHead, 0.22f, 0.04f, 0f, 0.16f, 0.14f, 0.13f, Color(0xFFF6F9FC), mat = -1f)
                 textures.bind(TexSlot.WHITE)
-                drawLocalMesh(unitSphere, 0.22f, 0.04f, 0f, 0.14f, 0.13f, 0.12f, Color(0xFFF6F9FC))
                 drawLocalMesh(unitCone, 0.32f, 0.02f, 0f, 0.05f, 0.11f, 0.05f, Color(0xFFFF9800), rz = -90f)
                 pop()
             }
@@ -4527,8 +4699,9 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 val yokeRad = yokeDeg * DEG_TO_RAD
                 val hyOff = sin(yokeRad) * 0.20f
                 val hxSpan = cos(yokeRad) * 0.20f
-                drawPrimitive(unitSphere, -hxSpan, yokeY - hyOff, -0.46f, 0.075f, 0.07f, 0.085f, Color(0xFFE7BA92))
-                drawPrimitive(unitSphere, hxSpan, yokeY + hyOff, -0.46f, 0.075f, 0.07f, 0.085f, Color(0xFFE7BA92))
+                textures.bind(TexSlot.SKIN)
+                drawPrimitive(unitHand, -hxSpan, yokeY - hyOff, -0.46f, 0.075f, 0.115f, 0.070f, Color(0xFFE7BA92), rotX = -62f, mat = -1f)
+                drawPrimitive(unitHand, hxSpan, yokeY + hyOff, -0.46f, 0.075f, 0.115f, 0.070f, Color(0xFFE7BA92), rotX = -62f, rotY = 180f, mat = -1f)
             } else if (activeVehicle.isWatercraft) {
                 // 1st-Person Watercraft Helm, Marine Sonar & Bow Deck View!
                 val helmDeg = -steerNorm * 75f
@@ -4538,11 +4711,11 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 drawPrimitive(unitCube, 0f, -0.44f + vibe, -0.68f, 1.46f, 0.26f, 0.36f, Color(0xFF1A2530), rotZ = waveRoll * 0.5f)
                 drawPrimitive(unitCube, 0.24f, -0.29f + vibe, -0.62f, 0.28f, 0.13f, 0.03f, Color(0xFF0A1B26))
                 drawPrimitive(unitCube, 0.24f, -0.29f + vibe, -0.602f, 0.22f, 0.08f, 0.01f, Color(0xFF00E5FF), mat = MatId.EMISSIVE)
-                // Boat Steering Wheel
-                drawPrimitive(unitCylinder, -0.18f, -0.32f + vibe, -0.48f, 0.28f, 0.03f, 0.28f, Color(0xFFCFD8DC), rotX = 68f, rotZ = helmDeg)
-                drawPrimitive(unitCube, -0.18f, -0.32f + vibe, -0.47f, 0.25f, 0.035f, 0.025f, accentCol, rotZ = helmDeg)
-                drawPrimitive(unitSphere, -0.31f, -0.32f + vibe, -0.46f, 0.075f, 0.07f, 0.08f, Color(0xFFE7BA92))
-                drawPrimitive(unitSphere, -0.05f, -0.32f + vibe, -0.46f, 0.075f, 0.07f, 0.08f, Color(0xFFE7BA92))
+                // Boat Sculpted Steering Wheel + Hands
+                drawPrimitive(unitSteeringWheel, -0.18f, -0.32f + vibe, -0.48f, 0.29f, 0.29f, 0.24f, accentCol, rotX = -18f, rotZ = helmDeg, mat = -1f)
+                textures.bind(TexSlot.SKIN)
+                drawPrimitive(unitHand, -0.31f, -0.32f + vibe, -0.46f, 0.074f, 0.11f, 0.068f, Color(0xFFE7BA92), rotX = -58f, mat = -1f)
+                drawPrimitive(unitHand, -0.05f, -0.32f + vibe, -0.46f, 0.074f, 0.11f, 0.068f, Color(0xFFE7BA92), rotX = -58f, rotY = 180f, mat = -1f)
             } else if (activeVehicle.styleTag in TWO_WHEEL_STYLES) {
                 val barTurnDeg = -steerNorm * 22f
                 val leanRoll = -steerNorm * 6f
@@ -4554,7 +4727,7 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 drawPrimitive(unitCube, 0f, -0.45f + vibe, -0.70f, 0.36f, 0.20f, 0.24f, bodyCol, rotX = -18f, rotY = barTurnDeg, rotZ = leanRoll)
                 drawPrimitive(unitCube, 0f, -0.31f + vibe, -0.62f, 0.20f, 0.09f, 0.03f, Color(0xFF111C24), rotX = -24f, rotY = barTurnDeg, rotZ = leanRoll)
                 drawPrimitive(unitCube, 0f, -0.31f + vibe, -0.602f, 0.04f + 0.12f * speedRatio, 0.042f, 0.014f, accentCol, rotX = -24f, rotY = barTurnDeg, rotZ = leanRoll, mat = MatId.EMISSIVE)
-                // Wide Steerable Handlebar + Side Mirrors + Gripping Hands
+                // Wide Steerable Handlebar + Side Mirrors + Gripping 5-Digit Hands
                 pushRoot(0f, -0.33f + vibe, -0.56f, yawDeg = barTurnDeg, rollDeg = leanRoll)
                 drawLocalMesh(unitCylinder, 0f, 0f, 0f, 0.036f, 0.74f, 0.036f, Color(0xFFB0BEC5), rz = 90f)
                 drawLocalMesh(unitCylinder, -0.32f, 0f, 0f, 0.056f, 0.17f, 0.056f, Color(0xFF1A1E24), rz = 90f)
@@ -4565,8 +4738,9 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 drawLocalMesh(unitCube, 0.33f, 0.14f, -0.03f, 0.11f, 0.065f, 0.025f, Color(0xFF263238))
                 drawLocalMesh(unitCube, -0.33f, 0.14f, -0.015f, 0.09f, 0.048f, 0.01f, Color(0xFF81D4FA))
                 drawLocalMesh(unitCube, 0.33f, 0.14f, -0.015f, 0.09f, 0.048f, 0.01f, Color(0xFF81D4FA))
-                drawLocalMesh(unitSphere, -0.31f, 0.01f, 0.02f, 0.088f, 0.076f, 0.096f, Color(0xFFE7BA92))
-                drawLocalMesh(unitSphere, 0.31f, 0.01f, 0.02f, 0.088f, 0.076f, 0.096f, Color(0xFFE7BA92))
+                textures.bind(TexSlot.SKIN)
+                drawLocalMesh(unitHand, -0.31f, 0.01f, 0.02f, 0.082f, 0.12f, 0.075f, Color(0xFFE7BA92), rx = -68f, mat = -1f)
+                drawLocalMesh(unitHand, 0.31f, 0.01f, 0.02f, 0.082f, 0.12f, 0.075f, Color(0xFFE7BA92), rx = -68f, ry = 180f, mat = -1f)
                 pop()
             } else {
                 // Full 1st-Person Interior Car / SUV / Van / Pickup / Supercar Cabin!
@@ -4613,23 +4787,22 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 drawPrimitive(unitCylinderLow, 0.14f, -0.42f + vibe * 0.5f, -0.42f, 0.024f, 0.12f, 0.024f, Color(0xFFB0BEC5), rotX = -14f)
                 drawPrimitive(unitSphereLow, 0.14f, -0.36f + vibe * 0.5f, -0.405f, 0.048f, 0.048f, 0.048f, bodyCol)
 
-                // 5) Steering Column, Rotating Steering Wheel & Animated Driver Hands
+                // 5) Steering Column, Sculpted 3D Torus Steering Wheel & Animated 5-Digit Driver Hands
                 val wheelX = -0.24f
                 val wheelY = -0.33f + vibe * 0.5f
                 val wheelZ = -0.48f
                 val wheelRotZ = -steerNorm * 105f
                 drawPrimitive(unitCylinder, wheelX, wheelY - 0.04f, wheelZ - 0.08f, 0.07f, 0.16f, 0.07f, Color(0xFF1B222C), rotX = 72f)
-                drawPrimitive(unitCylinder, wheelX, wheelY, wheelZ, 0.30f, 0.034f, 0.30f, Color(0xFF212832), rotX = 72f, rotZ = wheelRotZ)
-                drawPrimitive(unitCube, wheelX, wheelY, wheelZ + 0.012f, 0.24f, 0.042f, 0.028f, bodyCol, rotZ = wheelRotZ)
-                drawPrimitive(unitCube, wheelX, wheelY - 0.045f, wheelZ + 0.012f, 0.042f, 0.10f, 0.028f, Color(0xFF263238), rotZ = wheelRotZ)
+                drawPrimitive(unitSteeringWheel, wheelX, wheelY, wheelZ, 0.30f, 0.30f, 0.24f, bodyCol, rotX = -18f, rotZ = wheelRotZ, mat = -1f)
                 val wRad = wheelRotZ * DEG_TO_RAD
                 val rGrip = 0.135f
                 val lx = wheelX - cos(wRad) * rGrip
                 val ly = wheelY - sin(wRad) * rGrip
                 val rxH = wheelX + cos(wRad) * rGrip
                 val ryH = wheelY + sin(wRad) * rGrip
-                drawPrimitive(unitSphere, lx, ly, wheelZ + 0.025f, 0.078f, 0.072f, 0.082f, Color(0xFFE7BA92))
-                drawPrimitive(unitSphere, rxH, ryH, wheelZ + 0.025f, 0.078f, 0.072f, 0.082f, Color(0xFFE7BA92))
+                textures.bind(TexSlot.SKIN)
+                drawPrimitive(unitHand, lx, ly, wheelZ + 0.025f, 0.078f, 0.118f, 0.072f, Color(0xFFE7BA92), rotX = -60f, mat = -1f)
+                drawPrimitive(unitHand, rxH, ryH, wheelZ + 0.025f, 0.078f, 0.118f, 0.072f, Color(0xFFE7BA92), rotX = -60f, rotY = 180f, mat = -1f)
             }
             return
         }
@@ -4641,8 +4814,10 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val hy = -0.32f + bobY + swing * 0.06f
         val hz = -0.62f - swing * 0.16f
 
-        drawPrimitive(unitCapsule, hx + 0.09f, hy - 0.10f, hz + 0.18f, 0.095f, 0.34f, 0.095f, Color(0xFFE7BA92), rotX = -62f + swing * 22f, rotY = -18f)
-        drawPrimitive(unitSphere, hx, hy, hz, 0.10f, 0.09f, 0.11f, Color(0xFFE7BA92))
+        textures.bind(TexSlot.SKIN)
+        drawPrimitive(unitCapsule, hx + 0.09f, hy - 0.10f, hz + 0.18f, 0.095f, 0.34f, 0.095f, Color(0xFFE7BA92), rotX = -62f + swing * 22f, rotY = -18f, mat = MatId.SKIN_ORGANIC)
+        drawPrimitive(unitHand, hx, hy, hz, 0.11f, 0.16f, 0.09f, Color(0xFFE7BA92), rotX = -64f + swing * 24f, rotY = 180f, mat = -1f)
+        textures.bind(TexSlot.WHITE)
 
         when (state.activeTool) {
             ActiveTool.FEED_BIRD, ActiveTool.FEED_FISH -> {
@@ -4777,17 +4952,49 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
         ensureMeshVbo(unitCapsule)
         ensureMeshVbo(unitTorso)
         ensureMeshVbo(unitFishBody)
+        ensureMeshVbo(unitDiscusBody)
+        ensureMeshVbo(unitSharkMesh)
+        ensureMeshVbo(unitMantaMesh)
+        ensureMeshVbo(unitSeahorseMesh)
+        ensureMeshVbo(unitSnailShell)
+        ensureMeshVbo(unitShrimpBody)
+        ensureMeshVbo(unitSweptFin)
         ensureMeshVbo(unitBirdBody)
+        ensureMeshVbo(unitBirdHead)
+        ensureMeshVbo(unitBirdTalons)
         ensureMeshVbo(unitBirdWing)
         ensureMeshVbo(unitTailFin)
         ensureMeshVbo(unitFlowingFin)
         ensureMeshVbo(unitHookBeak)
+        ensureMeshVbo(unitToucanBill)
+        ensureMeshVbo(unitDragonBody)
+        ensureMeshVbo(unitCrystalJelly)
         ensureMeshVbo(unitLeafCluster)
         ensureMeshVbo(unitHumanHead)
         ensureMeshVbo(unitHairCap)
         ensureMeshVbo(unitLimb)
         ensureMeshVbo(unitHand)
         ensureMeshVbo(unitShoe)
+        ensureMeshVbo(unitCarChassis)
+        ensureMeshVbo(unitSportChassis)
+        ensureMeshVbo(unitSuvChassis)
+        ensureMeshVbo(unitPickupBody)
+        ensureMeshVbo(unitVanBody)
+        ensureMeshVbo(unitTruckCab)
+        ensureMeshVbo(unitCarCabin)
+        ensureMeshVbo(unitTreadedTire)
+        ensureMeshVbo(unitAlloyRim)
+        ensureMeshVbo(unitMotoFrame)
+        ensureMeshVbo(unitBoatHull)
+        ensureMeshVbo(unitCurvedSail)
+        ensureMeshVbo(unitSupersonicJet)
+        ensureMeshVbo(unitJetCanopy)
+        ensureMeshVbo(unitPropPlaneAirframe)
+        ensureMeshVbo(unitTwistedProp)
+        ensureMeshVbo(unitHeliFuselage)
+        ensureMeshVbo(unitSteeringWheel)
+        ensureMeshVbo(unitPlaneFuselage)
+        ensureMeshVbo(unitAeroWing)
         ensureMeshVbo(unitCageWiresRegular)
         ensureMeshVbo(unitCageWiresAviary)
         ensureMeshVbo(unitRainCluster)
@@ -5026,28 +5233,6 @@ class World3DRenderer(private val context: Context) : GLSurfaceView.Renderer {
             // Logistics Hub & Airport Terminal Sidewalks
             CrowdRoute(58f, -39.5f, 104f, -39.5f, 90f, -90f, 0.98f, 2.2f, Color(0xFFEF6C00), Color(0xFF263238), Color(0xFF222222)),
             CrowdRoute(-186f, -77.5f, -102f, -77.5f, 90f, -90f, 1.05f, 4.4f, Color(0xFF0097A7), Color(0xFF1D3557), Color(0xFF3E2723), true)
-        )
-
-        private val CITY_TRAFFIC_ROUTES: List<TrafficRoute> = listOf(
-            // South Waterfront Coast Boulevard (Z = 6.6 Westbound, Z = 9.2 Eastbound)
-            TrafficRoute(VehicleType.CLASSIC_TAXI, 290f, 6.6f, -240f, 6.6f, -90f, 8.8f, 15f),
-            TrafficRoute(VehicleType.FAMILY_SEDAN, -240f, 9.2f, 290f, 9.2f, 90f, 8.2f, 65f),
-            TrafficRoute(VehicleType.CARGO_CAR, 290f, 6.6f, -240f, 6.6f, -90f, 9.5f, 240f),
-            TrafficRoute(VehicleType.PANEL_VAN, -240f, 9.2f, 290f, 9.2f, 90f, 7.6f, 310f),
-            // Avenue 1 (Z = -32.4 Westbound, Z = -35.8 Eastbound)
-            TrafficRoute(VehicleType.HATCHBACK_CITY, 295f, -32.4f, -250f, -32.4f, -90f, 9.4f, 40f),
-            TrafficRoute(VehicleType.CLASSIC_TAXI, -250f, -35.8f, 295f, -35.8f, 90f, 10.2f, 185f),
-            TrafficRoute(VehicleType.SPORTS_GT, 295f, -32.4f, -250f, -32.4f, -90f, 11.4f, 350f),
-            // Avenue 2 (Z = -80.2 Westbound, Z = -83.8 Eastbound)
-            TrafficRoute(VehicleType.PICKUP_TRUCK, -250f, -83.8f, 295f, -83.8f, 90f, 8.6f, 95f),
-            TrafficRoute(VehicleType.MICRO_EV, 295f, -80.2f, -250f, -80.2f, -90f, 8.0f, 260f),
-            // Avenue 3 (Z = -131.0 Westbound, Z = -134.2 Eastbound)
-            TrafficRoute(VehicleType.LUXURY_SUV, -250f, -134.2f, 295f, -134.2f, 90f, 9.8f, 120f),
-            // N-S Boulevards (X = 113.0 Southbound, X = 109.8 Northbound, X = 189.4, X = -89.8, X = -32.0)
-            TrafficRoute(VehicleType.CLASSIC_TAXI, 113.0f, -245f, 113.0f, 5f, 0f, 9.2f, 35f),
-            TrafficRoute(VehicleType.FAMILY_SEDAN, 186.0f, 5f, 186.0f, -245f, 180f, 9.6f, 115f),
-            TrafficRoute(VehicleType.CONTAINER_HAULER, -89.8f, -245f, -89.8f, 5f, 0f, 7.8f, 75f),
-            TrafficRoute(VehicleType.OFFROAD_JEEP, -34.0f, -25f, -34.0f, -245f, 180f, 8.4f, 50f)
         )
 
         private val PARKED_CITY_CARS: List<ParkedCarSpec> = listOf(
